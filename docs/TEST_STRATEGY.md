@@ -2,6 +2,8 @@
 
 KL-002 adds health/security contract tests; KL-003 adds PostgreSQL 17 Testcontainers integration tests. PostgreSQL tests require Docker and use an ephemeral container, never the developer's persistent Compose volume. Without Docker, Testcontainers marks database tests skipped; it does not claim migration or database behavior passed. Unit tests should not require external AI calls.
 
+KL-004 auth integration tests cover signup/hash/role response, duplicate and invalid inputs, login and generic credential failures, JWT claims/expiry/tampering, protected requests and FAN versus ADMIN simulation authorization. They use a disposable PostgreSQL 17 Testcontainer.
+
 ## Layers
 
 - **Unit:** cricket score calculator (wides, no-balls, byes, wickets, legal balls, over/run rate); bucket and points logic; DTO validation; auth rules; simulator state/cycle; replay ordering and dedupe.

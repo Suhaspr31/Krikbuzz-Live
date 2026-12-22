@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to planned components and verification. KL-003 implements database/domain foundations only. Scoring rules, auth endpoints, prediction logic, WebSocket delivery, chat, simulator and AI remain unimplemented.
+This maps requirements to planned components and verification. KL-004 implements authentication and role authorization. Scoring rules, prediction logic, WebSocket delivery, chat, simulator and AI remain unimplemented.
 
 ## KL-002 completion evidence
 
@@ -24,6 +24,16 @@ No M1–M8 domain requirement is claimed complete. Health API is a KL-002 founda
 | Health/security | Existing health contract plus protected-path test | 2 health/security tests passed. |
 
 No authentication workflow, scoring engine, prediction scoring, chat moderation, commentary generation, simulator or WebSocket broadcaster is claimed implemented.
+
+## KL-004 completion evidence
+
+| Item | Artifact | Verification status |
+|---|---|---|
+| Signup/login | `AuthController`, validated DTOs, service and public response DTO | Added; database integration tests await Docker. |
+| Password/email | BCrypt strength 12, normalized email, unique DB constraint and race-safe conflict mapping | Tests added; not run without PostgreSQL Testcontainer. |
+| JWT/security | Nimbus Resource Server, HS256 key from required environment variable, issuer/audience/time validation, stateless chain | Compiles; database-backed integration tests await Docker. |
+| Roles | Signup creates FAN only; current authority loaded from DB; simulate matcher requires ADMIN; optional bootstrap | Tests added; skipped without Docker. |
+| Health | Exact public health contract and protected-path `401` | 2 tests passed in `mvnw clean verify`. |
 
 | Requirement | Planned components | Verification |
 |---|---|---|

@@ -9,13 +9,29 @@ All endpoints below are required names and remain unchanged. Base path `/api`; J
 | `GET /api/health` | public | `200 {"status":"ok"}`; liveness only. |
 | `POST /api/auth/signup` | public | Body `{email,password,name}`. `201 {token,user:{id,email,name,role}}`; duplicate email `409`, invalid input `400`. Role is assigned server-side as FAN. |
 | `POST /api/auth/login` | public | Body `{email,password}`. `200 {token,user:{id,email,name,role}}`; invalid credentials `401`. |
-| `GET /api/matches` | fan/admin | `200 [{id,status,teams,score,innings,updatedAt}]`; empty array valid. |
-| `GET /api/matches/{id}/balls?since={seq}` | fan/admin | `200 {balls:[BallEvent...]}` strictly increasing `seq > since`; default since 0, nonnegative integer. `404` unknown match. |
+| `GET /api/matches` | public, read-only | `200 [{id,status,teams,score,innings,updatedAt}]`; empty array valid. |
+| `GET /api/matches/{id}/balls?since={seq}` | public, read-only | `200 {balls:[BallEvent...]}` strictly increasing `seq > since`; default since 0, nonnegative integer. `404` unknown match. |
 | `POST /api/matches/{id}/predictions` | fan | Body `{innings,over,bucket}` where bucket is exactly `0-5`, `6-10`, or `11+`. `201 {id,innings,over,bucket,createdAt}`. `409` duplicate or locked over. |
 | `GET /api/matches/{id}/leaderboard` | fan/admin | `200 {entries:[{rank,userId,name,points}]}` deterministic order. |
 | `POST /api/matches/{id}/chat` | fan | Body `{text}`. `201 {id,userId,name,text,createdAt}` accepted; `422` abusive/uncertain moderation rejection; `429` over five messages in rolling 10 seconds. |
 | `POST /api/matches/{id}/ask` | fan | Body `{question}`. `200 {answer}`; unsupported facts receive a clear refusal, not invented figures. `503` if no usable answer service. |
 | `POST /api/matches/{id}/simulate` | admin | Request body may be omitted for normal tick or `{action:"advance"}` for admin-triggered tick; `202 {status:"accepted"}`. `403` non-admin. Define exact administrative action before implementation. |
+
+### Authentication examples
+
+Signup request:
+
+```json
+{"email":"fan@example.com","password":"StrongPassword123!","name":"Cricket Fan"}
+```
+
+Signup response (`201`; login returns the same response with `200`):
+
+```json
+{"token":"<signed short-lived JWT>","user":{"id":"<uuid>","email":"fan@example.com","name":"Cricket Fan","role":"FAN"}}
+```
+
+Login request is `{"email":"fan@example.com","password":"StrongPassword123!"}`. Invalid credentials return `401` with the same generic detail whether the email exists or not. Invalid request fields return `400`; duplicate normalized email returns `409`.
 
 Ball event baseline: `{type:"ball",seq,matchId,innings,over,ball,runs,wicket,extras,legal,score:{runs,wickets,overs,runRate},commentary?}`. `seq` is an increasing integer per match; score is post-delivery. Extras fields should distinguish wide/no-ball/bye/leg-bye. Commentary may be absent/pending; never delay delivery for it.
 
@@ -27,4 +43,6 @@ On reconnect, client supplies last fully applied sequence. Server replays all co
 
 ## Security and validation
 
-Use TLS in public deployment. Enforce ownership/role policy server-side. Bound body and text lengths; reject invalid bucket, negative sequence, malformed IDs and unknown fields according to chosen Jackson policy. Never return password hash or secrets. Add explicit pagination before history size becomes unbounded; initial demo may support all rows after cursor with a documented maximum page and continuation behavior.
+Authentication uses short-lived HS256 bearer JWTs. Required claims: `iss`, `aud`, `sub` (user UUID), `iat`, `exp`, and `role`; signature, issuer, audience, and expiry are validated. Database role is read for each authenticated request, so role changes take effect before token expiry. The signing key comes from Base64 `JWT_SECRET_BASE64`, must decode to at least 32 random bytes, and has no source/default fallback. Signup always returns FAN. Admin bootstrap is disabled unless explicitly enabled with operator-supplied email/password environment variables.
+
+Use TLS in public deployment. `GET /api/health`, `POST /api/auth/signup`, `POST /api/auth/login`, and read-only `GET /api/matches/**` are public; all other application requests require Bearer authentication, with `POST /api/matches/{id}/simulate` requiring ADMIN. CORS origins come from `CORS_ALLOWED_ORIGINS` (local default is `http://localhost:5173`). CSRF is disabled only because the API is stateless and authenticates with explicit Bearer headers, not ambient cookies. Bound request sizes and never return password hashes or secrets.

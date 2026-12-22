@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-003 provides a Spring Boot API foundation, public health endpoint, responsive React shell, PostgreSQL 17 schema and persistence models. Scoring calculations, accounts, realtime delivery, prediction logic, chat workflows and AI are not implemented.
+Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-004 provides Spring Boot foundations, PostgreSQL schema, secure signup/login, and bearer-token role authorization. Scoring calculations, realtime delivery, prediction logic, chat workflows and AI are not implemented.
 
 ## Planned architecture
 
@@ -9,14 +9,15 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 ## Development stages
 
 1. KL-002: project foundation, health endpoint, frontend shell and local PostgreSQL workflow (complete).
-2. KL-003: schema, migrations, domain mappings and transactional persistence seam (implemented; DB integration verification awaits Docker access).
-3. Implement replay-safe WebSocket delivery and the single-instance demo simulator.
-4. Implement predictions, leaderboard, chat moderation, and grounded asynchronous AI features.
-5. Build responsive accessible frontend, then complete automated verification and deployment documentation/configuration.
+2. KL-003: schema, migrations, domain mappings and transactional persistence seam (implemented).
+3. KL-004: signup/login and server-side role authorization (implemented; verify DB tests when Docker is available).
+4. KL-005: match read APIs and scoring calculations over the delivery ledger.
+5. Implement replay-safe WebSocket, simulator, predictions, chat and grounded AI in dependency order.
+6. Complete the match centre frontend, load checks and deployment preparation.
 
 ## Current status
 
-KL-001 documentation plus KL-002/KL-003 foundations. `GET /api/health` is the only public API. Database entities and transaction primitives exist, but no match scoring endpoint or complete domain workflow exists. Frontend shows API status and a placeholder match centre. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
+KL-001 documentation plus KL-002–KL-004 foundations. Health and auth endpoints are implemented; match reads are public by policy but not implemented yet. Database entities and transaction primitives exist, but no scoring workflow exists. Frontend shows API status and a placeholder match centre. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
 
 ## Local prerequisites and constraints
 
@@ -35,6 +36,7 @@ Start backend in another terminal:
 
 ```powershell
 cd backend
+$env:JWT_SECRET_BASE64 = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
 ./mvnw.cmd spring-boot:run
 ```
 
@@ -67,7 +69,9 @@ npm run build
 
 ### Environment variables
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `VITE_API_BASE_URL` configures the frontend health client. Example values are development-only; never reuse them for a public deployment.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the allowlist. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
+
+To provision a local admin, set `ADMIN_BOOTSTRAP_ENABLED=true`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in the backend process environment, then start the application. The bootstrap is disabled by default, never promotes an existing FAN account, and is idempotent for an existing ADMIN. Clear/disable the bootstrap variables after the admin account is created. There is no public role-change endpoint.
 
 ### Database verification and timezone
 
@@ -75,7 +79,7 @@ Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL i
 
 ## Known limitations
 
-The health endpoint is process liveness, not proof PostgreSQL is ready. Schema and migration files are present, but migration execution/schema validation were not verified because Docker daemon access was unavailable. Health is the only implemented API. Frontend is a shell, not a scoreboard. Signup/login, scoring rules and APIs, WebSocket, simulator, prediction logic, chat workflow and AI are not implemented. Local Docker is the primary development setup; no public uptime is promised.
+The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth and domain tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. No rate limiting or account lockout is included yet. Match scoring, WebSocket, simulator, predictions, chat, AI, and full frontend are not implemented. Local Docker is the primary development setup; no public uptime is promised.
 
 ## Next milestone
 

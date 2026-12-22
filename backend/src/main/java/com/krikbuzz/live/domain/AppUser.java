@@ -21,4 +21,8 @@ public class AppUser {
         this.createdAt = Instant.now(); this.updatedAt = this.createdAt;
     }
     public UUID getId() { return id; }
+    public String getEmail() { return email; }
+    public String getDisplayName() { return displayName; }
+    public UserRole getRole() { return role; }
+    public String getPasswordHash() { return passwordHash; }
 }

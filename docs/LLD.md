@@ -15,6 +15,8 @@ Java package root `com.krikbuzz.live`. KL-003 implements the persistence and dom
 
 Implemented entities include `AppUser`, `Team`, `Player`, `CricketMatch`, `MatchCycle`, `InningsState`, `MatchCyclePlayer`, `DeliveryRecord`, `MatchEventOutbox`, `Prediction`, `PredictionAward`, `ChatMessage`, and `AiCommentary`. Repositories are in `com.krikbuzz.live.persistence`. `PredictionBucketConverter` maps Java bucket enums to the contract literals `0-5`, `6-10`, and `11+`.
 
+KL-004 implements `AuthController`, `AuthService`, validated request/response records, `JwtTokenService`, `JwtConfiguration`, and `DatabaseRoleJwtConverter`. Resource Server/Nimbus validates HS256 signature, expiry, issuer, and audience. The JWT subject is a UUID; current authority is fetched from `AppUserRepository` on each protected request. Signup fixes role to FAN and catches both pre-check duplicates and unique-constraint races.
+
 `CricketMatchRepository.findByIdForUpdate` is the row-lock boundary. `MatchSequenceAllocator` offers a transactional allocation primitive. `DeliveryPersistenceService.persist` locks the match, allocates sequence, updates innings aggregates, and persists delivery plus JSONB outbox row in one transaction. It does not publish or implement cricket scoring calculations.
 
 ## Transaction and concurrency rules
