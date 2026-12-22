@@ -55,7 +55,7 @@ class PostgresDomainIntegrationTest {
 
     @Test
     void flywayMigratesAndHibernateValidatesSchema() {
-        assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from flyway_schema_history where success", Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from information_schema.tables where table_schema='public' and table_name='delivery_record'", Integer.class)).isEqualTo(1);
     }
 

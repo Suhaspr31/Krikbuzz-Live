@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-004 provides Spring Boot foundations, PostgreSQL schema, secure signup/login, and bearer-token role authorization. Scoring calculations, realtime delivery, prediction logic, chat workflows and AI are not implemented.
+Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-005 adds transactional scoring, public match and ball history APIs, and a database-leased demo simulator. WebSocket delivery, prediction logic, chat workflows and AI are not implemented.
 
 ## Planned architecture
 
@@ -11,13 +11,13 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 1. KL-002: project foundation, health endpoint, frontend shell and local PostgreSQL workflow (complete).
 2. KL-003: schema, migrations, domain mappings and transactional persistence seam (implemented).
 3. KL-004: signup/login and server-side role authorization (implemented; verify DB tests when Docker is available).
-4. KL-005: match read APIs and scoring calculations over the delivery ledger.
+4. KL-005: scoring rules and transactional delivery/outbox persistence, public match APIs, and a continuous demo simulator.
 5. Implement replay-safe WebSocket, simulator, predictions, chat and grounded AI in dependency order.
 6. Complete the match centre frontend, load checks and deployment preparation.
 
 ## Current status
 
-KL-001 documentation plus KL-002–KL-004 foundations. Health and auth endpoints are implemented; match reads are public by policy but not implemented yet. Database entities and transaction primitives exist, but no scoring workflow exists. Frontend shows API status and a placeholder match centre. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
+KL-001 documentation plus KL-002–KL-005 foundations. Health and auth endpoints, match reads, two-innings demo scoring, and persisted delivery history are implemented. WebSocket fan-out, predictions, chat and AI remain future work. Frontend shows API status and a placeholder match centre. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
 
 ## Local prerequisites and constraints
 
@@ -69,7 +69,7 @@ npm run build
 
 ### Environment variables
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the allowlist. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the allowlist. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
 
 To provision a local admin, set `ADMIN_BOOTSTRAP_ENABLED=true`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in the backend process environment, then start the application. The bootstrap is disabled by default, never promotes an existing FAN account, and is idempotent for an existing ADMIN. Clear/disable the bootstrap variables after the admin account is created. There is no public role-change endpoint.
 
@@ -79,11 +79,11 @@ Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL i
 
 ## Known limitations
 
-The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth and domain tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. No rate limiting or account lockout is included yet. Match scoring, WebSocket, simulator, predictions, chat, AI, and full frontend are not implemented. Local Docker is the primary development setup; no public uptime is promised.
+The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth and domain tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. No rate limiting or account lockout is included yet. The scoring rules cover a defined demo subset of cricket Laws; player statistics and rare dismissal/extras edge cases are not calculated. WebSocket, predictions, chat, AI, and full frontend remain future work. Local Docker is the primary development setup; no public uptime is promised.
 
 ## Next milestone
 
-KL-004: implement secure signup/login and role authorization using the user entity, after verifying KL-003 migrations and schema against PostgreSQL 17. No Git commit is made automatically.
+KL-006: add replay-safe WebSocket handoff using committed event history. No Git commit is made automatically.
 
 ## Documentation
 

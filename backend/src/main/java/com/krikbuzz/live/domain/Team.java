@@ -10,4 +10,6 @@ public class Team {
     protected Team() { }
     public Team(String name, String shortName) { this.name = name; this.shortName = shortName; }
     public UUID getId() { return id; }
+    public String getName() { return name; }
+    public String getShortName() { return shortName; }
 }

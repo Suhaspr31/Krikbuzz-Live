@@ -15,4 +15,6 @@ public class MatchCyclePlayer {
     public MatchCyclePlayer(MatchCycle cycle, Player player, Team team, Short shirtNumber) {
         this.cycle = cycle; this.player = player; this.team = team; this.shirtNumber = shirtNumber; this.createdAt = Instant.now();
     }
+    public Player getPlayer() { return player; }
+    public Short getShirtNumber() { return shirtNumber; }
 }

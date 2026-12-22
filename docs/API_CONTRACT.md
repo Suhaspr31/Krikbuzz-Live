@@ -9,13 +9,14 @@ All endpoints below are required names and remain unchanged. Base path `/api`; J
 | `GET /api/health` | public | `200 {"status":"ok"}`; liveness only. |
 | `POST /api/auth/signup` | public | Body `{email,password,name}`. `201 {token,user:{id,email,name,role}}`; duplicate email `409`, invalid input `400`. Role is assigned server-side as FAN. |
 | `POST /api/auth/login` | public | Body `{email,password}`. `200 {token,user:{id,email,name,role}}`; invalid credentials `401`. |
-| `GET /api/matches` | public, read-only | `200 [{id,status,teams,score,innings,updatedAt}]`; empty array valid. |
-| `GET /api/matches/{id}/balls?since={seq}` | public, read-only | `200 {balls:[BallEvent...]}` strictly increasing `seq > since`; default since 0, nonnegative integer. `404` unknown match. |
+| `GET /api/matches` | public, read-only | `200 [{id,status,homeTeam,awayTeam,cycle,innings,runs,wickets,overs,balls,runRate,striker,nonStriker}]`; empty array valid. |
+| `GET /api/matches/{id}` | public, read-only | One match summary with the same fields as the list. `404` unknown match. |
+| `GET /api/matches/{id}/balls?since={seq}&limit={n}` | public, read-only | `200 {balls:[BallEvent...],nextSince,hasMore}` strictly increasing `seq > since`; defaults are since 0 and limit 250; limit is 1–1000. `404` unknown match. |
 | `POST /api/matches/{id}/predictions` | fan | Body `{innings,over,bucket}` where bucket is exactly `0-5`, `6-10`, or `11+`. `201 {id,innings,over,bucket,createdAt}`. `409` duplicate or locked over. |
 | `GET /api/matches/{id}/leaderboard` | fan/admin | `200 {entries:[{rank,userId,name,points}]}` deterministic order. |
 | `POST /api/matches/{id}/chat` | fan | Body `{text}`. `201 {id,userId,name,text,createdAt}` accepted; `422` abusive/uncertain moderation rejection; `429` over five messages in rolling 10 seconds. |
 | `POST /api/matches/{id}/ask` | fan | Body `{question}`. `200 {answer}`; unsupported facts receive a clear refusal, not invented figures. `503` if no usable answer service. |
-| `POST /api/matches/{id}/simulate` | admin | Request body may be omitted for normal tick or `{action:"advance"}` for admin-triggered tick; `202 {status:"accepted"}`. `403` non-admin. Define exact administrative action before implementation. |
+| `POST /api/matches/{id}/simulate` | admin | Performs one deterministic demo delivery and returns the persisted ball event (`200`). `401` anonymous, `403` non-admin, `404` unknown match. |
 
 ### Authentication examples
 
@@ -33,7 +34,9 @@ Signup response (`201`; login returns the same response with `200`):
 
 Login request is `{"email":"fan@example.com","password":"StrongPassword123!"}`. Invalid credentials return `401` with the same generic detail whether the email exists or not. Invalid request fields return `400`; duplicate normalized email returns `409`.
 
-Ball event baseline: `{type:"ball",seq,matchId,innings,over,ball,runs,wicket,extras,legal,score:{runs,wickets,overs,runRate},commentary?}`. `seq` is an increasing integer per match; score is post-delivery. Extras fields should distinguish wide/no-ball/bye/leg-bye. Commentary may be absent/pending; never delay delivery for it.
+Ball event: `{seq,matchId,cycle,innings,over,ball,batterRuns,wideRuns,noBallRuns,byeRuns,legByeRuns,totalRuns,legal,wicket,dismissal,inningsRuns,wickets,legalBalls}`. `seq` is increasing per match; score fields are post-delivery snapshots. Overs are zero-based and `ball` is the physical delivery ordinal within the over, including illegal deliveries.
+
+KL-005 supports a two-innings, 20-over demo cycle. Wide and no-ball each add their configured penalty (one in generated demo events) and do not advance legal balls. Byes and leg-byes count as team runs and rotate strike on odd runs. Strike changes at the end of each six legal balls. Supported dismissals are bowled, caught, LBW, run out, stumped, and hit wicket; wide dismissal supports run out/stumping, no-ball supports run out. The automated demo simulator uses deterministic generated outcomes and a database lease, configured by `DEMO_SIMULATOR_ENABLED` and `DEMO_SIMULATOR_INTERVAL_MS` (100–3000 ms, default 1500). It seeds the public `demo` match. This foundation does not implement player batting/bowling statistics or adjudicate all Laws of Cricket edge cases.
 
 ## WebSocket
 

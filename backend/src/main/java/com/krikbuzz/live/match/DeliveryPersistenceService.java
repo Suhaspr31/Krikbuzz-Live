@@ -12,6 +12,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.util.function.Function;
 import java.util.function.LongFunction;
 import java.util.Map;
+import java.util.function.Consumer;
 
 /** Persistence boundary for the future scorer. It never publishes to WebSocket. */
 @Service
@@ -28,13 +29,20 @@ public class DeliveryPersistenceService {
     @Transactional
     public long persist(String matchId, String eventType, LongFunction<DeliveryRecord> deliveryFactory,
                         Function<DeliveryRecord, Map<String, Object>> payloadFactory) {
+        return persist(matchId, eventType, deliveryFactory, payloadFactory, delivery -> {
+            var state = innings.findById(delivery.inningsId()).orElseThrow(() -> new IllegalArgumentException("Unknown innings"));
+            delivery.applyToInnings(state);
+        });
+    }
+
+    @Transactional
+    public long persist(String matchId, String eventType, LongFunction<DeliveryRecord> deliveryFactory,
+                        Function<DeliveryRecord, Map<String, Object>> payloadFactory, Consumer<DeliveryRecord> aggregateUpdate) {
         CricketMatch lockedMatch = matches.findByIdForUpdate(matchId)
                 .orElseThrow(() -> new IllegalArgumentException("Unknown match"));
         long seq = lockedMatch.allocateNextSequence();
         DeliveryRecord delivery = deliveryFactory.apply(seq);
-        var managedInnings = innings.findById(delivery.inningsId())
-                .orElseThrow(() -> new IllegalArgumentException("Unknown innings"));
-        delivery.applyToInnings(managedInnings);
+        aggregateUpdate.accept(delivery);
         deliveries.saveAndFlush(delivery);
         outbox.saveAndFlush(new MatchEventOutbox(delivery, lockedMatch, seq, eventType, payloadFactory.apply(delivery)));
         return seq;

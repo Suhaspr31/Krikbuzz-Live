@@ -11,4 +11,5 @@ public class Player {
     protected Player() { }
     public Player(String displayName) { this.displayName = displayName; this.createdAt = Instant.now(); }
     public UUID getId() { return id; }
+    public String getDisplayName() { return displayName; }
 }

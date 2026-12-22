@@ -19,4 +19,8 @@ public class CricketMatch {
     public long allocateNextSequence() { return ++lastSeq; }
     public String getId() { return id; }
     public long getLastSeq() { return lastSeq; }
+    public MatchStatus getStatus() { return status; }
+    public Team getHomeTeam() { return homeTeam; }
+    public Team getAwayTeam() { return awayTeam; }
+    public void setStatus(MatchStatus status) { this.status = status; this.updatedAt = Instant.now(); }
 }

@@ -15,4 +15,9 @@ public class MatchCycle {
     protected MatchCycle() { }
     public MatchCycle(CricketMatch match, int cycleNumber) { this.match = match; this.cycleNumber = cycleNumber; this.createdAt = Instant.now(); }
     public UUID getId() { return id; }
+    public CricketMatch getMatch() { return match; }
+    public int getCycleNumber() { return cycleNumber; }
+    public CycleStatus getStatus() { return status; }
+    public void start() { this.status = CycleStatus.LIVE; if (startedAt == null) startedAt = Instant.now(); }
+    public void complete() { this.status = CycleStatus.COMPLETE; this.completedAt = Instant.now(); }
 }

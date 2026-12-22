@@ -7,9 +7,9 @@ Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days f
 | KL-002 | Confirm innings/extras/prediction semantics and JDK/Spring Boot compatibility; create Maven Wrapper build, React/Vite TypeScript shell, local Docker PostgreSQL, env example, health endpoint and CI/build checks. | KL-001 | Foundation implemented; actual acceptance evidence recorded in completion report. |
 | KL-003 | Establish migration framework, initial schema, common errors/config/logging, repository integration test setup. | KL-002 | Clean DB migration and rollback/constraint integration checks. |
 | KL-004 | Signup/login, password hashing, JWT and server role authorization. | KL-003 | Auth contract/security tests pass; admin role cannot be self-selected. |
-| KL-005 | Match read models, scoring rules, transactional sequence and delivery persistence. | KL-003 | Scoring matrix and concurrent allocation tests; persisted score agrees with delivery ledger. |
-| KL-006 | Transactional outbox and replay-safe WebSocket handoff; REST history endpoint. | KL-005 | Crash recovery and handoff race tests with contiguous replay. |
-| KL-007 | Demo simulator lease, scheduled delivery generation and safe cycle/innings transitions. | KL-005, KL-006 | At least one delivery per <=3 sec under local profile; restart and single-owner tests; seq never resets. |
+| KL-005 | Match read models, scoring rules, transactional sequence/delivery/outbox persistence, REST history, and leased demo simulator with innings/cycle progression. | KL-003 | Scoring unit matrix plus PostgreSQL REST/persistence tests; persisted score agrees with delivery ledger; one delivery per <=3 sec under local profile. |
+| KL-006 | Replay-safe WebSocket handoff using the committed outbox and REST history. | KL-005 | Crash recovery and handoff race tests with contiguous replay. |
+| KL-007 | Simulator hardening, restart/lease fencing and broader safe cycle/innings progression checks. | KL-005, KL-006 | Restart and single-owner tests; seq never resets. |
 | KL-008 | Prediction locking, settlement, idempotent points and leaderboard. | KL-005 | Race and settlement integration cases pass. |
 | KL-009 | Chat, rolling-window limiter and moderation adapter/fail-safe behavior. | KL-004, KL-003 | API 422/429 contract and provider outage tests. |
 | KL-010 | Async commentary and facts-only Ask service, bounded executor and provider adapter. | KL-005, KL-003 | Failure isolation, grounding/refusal and numeric support tests. |

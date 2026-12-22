@@ -39,6 +39,14 @@ public class DeliveryRecord {
         this.legalDelivery = legalDelivery; this.wicket = wicket; this.dismissalType = dismissalType; this.dismissedPlayer = dismissedPlayer;
         this.createdAt = Instant.now();
     }
+    public DeliveryRecord(CricketMatch match, MatchCycle cycle, InningsState innings, long seq, int overNumber, short deliveryInOver,
+                          Player striker, Player nonStriker, Player bowler, short batterRuns, short wideRuns, short noBallRuns,
+                          short byeRuns, short legByeRuns, short penaltyRuns, short totalRuns, boolean legalDelivery,
+                          boolean wicket, String dismissalType, Player dismissedPlayer) {
+        this(match, cycle, innings, seq, overNumber, deliveryInOver, batterRuns, wideRuns, noBallRuns, byeRuns, legByeRuns,
+                penaltyRuns, totalRuns, legalDelivery, wicket, dismissalType, dismissedPlayer);
+        this.striker = striker; this.nonStriker = nonStriker; this.bowler = bowler;
+    }
     public UUID getId() { return id; }
     public String matchId() { return match.getId(); }
     public long sequence() { return seq; }
@@ -47,4 +55,20 @@ public class DeliveryRecord {
     public int teamRuns() { return totalRuns; }
     public boolean legal() { return legalDelivery; }
     public boolean hasWicket() { return wicket; }
+    public int getOverNumber() { return overNumber; }
+    public short getDeliveryInOver() { return deliveryInOver; }
+    public short getBatterRuns() { return batterRuns; }
+    public short getWideRuns() { return wideRuns; }
+    public short getNoBallRuns() { return noBallRuns; }
+    public short getByeRuns() { return byeRuns; }
+    public short getLegByeRuns() { return legByeRuns; }
+    public short getPenaltyRuns() { return penaltyRuns; }
+    public short getTotalRuns() { return totalRuns; }
+    public String getDismissalType() { return dismissalType; }
+    public Player getStriker() { return striker; }
+    public Player getNonStriker() { return nonStriker; }
+    public Player getBowler() { return bowler; }
+    public Player getDismissedPlayer() { return dismissedPlayer; }
+    public MatchCycle getCycle() { return cycle; }
+    public InningsState getInnings() { return innings; }
 }

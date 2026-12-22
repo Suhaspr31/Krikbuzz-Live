@@ -13,6 +13,10 @@ spring:
     open-in-view: false
     properties:
       hibernate.jdbc.time_zone: UTC
+demo:
+  simulator:
+    enabled: ${DEMO_SIMULATOR_ENABLED:true}
+    interval-ms: ${DEMO_SIMULATOR_INTERVAL_MS:1500}
   flyway:
     enabled: true
 management:
