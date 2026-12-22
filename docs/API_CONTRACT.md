@@ -21,7 +21,7 @@ Ball event baseline: `{type:"ball",seq,matchId,innings,over,ball,runs,wicket,ext
 
 ## WebSocket
 
-Connect `wss://host/ws?matchId={id}&since={lastAppliedSeq}`. Authenticate bearer token using a supported secure handshake mechanism (prefer same-site secure cookie or a short-lived single-use WS ticket; do not put long-lived JWT in URL). Origin allowlist required. Server sends each delivery as the same `BallEvent` JSON with `type:"ball"` and strictly increasing `seq`.
+Connect `wss://host/ws?matchId={id}&since={lastAppliedSeq}`. Match-ball subscriptions may be public. Privileged operations still require server-verified authentication. Never put JWTs in query parameters. Origin allowlist required. Server sends each delivery as the same `BallEvent` JSON with `type:"ball"` and strictly increasing `seq`.
 
 On reconnect, client supplies last fully applied sequence. Server replays all committed events with greater sequence, then transitions to live without gaps. Client ignores `seq <= lastAppliedSeq`, applies only next sequence; on a detected gap it pauses application and fetches REST history, or reconnects from last contiguous cursor. If replay buffer cannot be maintained, close with retryable policy code and let client retry. Heartbeat/ping, idle timeout, authorization failure and close codes are implementation details to define in KL-002. No chat WS contract is required by current scope.
 

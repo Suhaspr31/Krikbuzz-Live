@@ -1,0 +1,23 @@
+spring:
+  application:
+    name: krikbuzz-backend
+  datasource:
+    url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/krikbuzz}
+    username: ${DATABASE_USERNAME:krikbuzz}
+    password: ${DATABASE_PASSWORD:REDACTED}
+  jpa:
+    hibernate:
+      ddl-auto: validate
+    open-in-view: false
+  flyway:
+    enabled: true
+management:
+  endpoints:
+    web:
+      exposure:
+        include: health
+  endpoint:
+    health:
+      show-details: never
+server:
+  port: ${SERVER_PORT:8080}

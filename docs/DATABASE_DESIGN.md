@@ -50,3 +50,5 @@ Prediction locking races with first delivery: both lock the relevant match/innin
 ## Cricket rule assumptions needing confirmation
 
 Wides and no-balls add extras and do not increment legal-ball count; byes/leg-byes are legal deliveries absent another illegal condition. A wicket on a no-ball is restricted by wicket type; run-out can occur. Over number derives from `legal_balls / 6`, while display ball from remainder; illegal deliveries do not advance it. Total runs include batter runs plus extras exactly once. Document treatment of penalty runs, retired hurt, innings declarations, and over-ending boundaries before feature implementation. Sequence remains monotonic across innings and simulated cycles.
+
+KL-002 selects simplified T20 rules with strike rotation, legal/illegal delivery handling, wides, no-balls, wickets and extras. Prediction buckets count total team runs in the over, including extras. Detailed uncommon cases remain a KL-003+ rules decision.

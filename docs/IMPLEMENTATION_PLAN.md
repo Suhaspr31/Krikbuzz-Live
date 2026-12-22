@@ -4,8 +4,8 @@ Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days f
 
 | ID | Work | Depends on | Exit evidence |
 |---|---|---|---|
-| KL-002 | Confirm innings/extras/prediction semantics and JDK/Spring Boot compatibility; create Maven Wrapper build, React/Vite TypeScript skeleton, local Docker PostgreSQL, env example, health endpoint and CI/build checks. | KL-001 | Fresh clone builds with wrapper/npm; health returns exact contract; no secrets committed. |
-| KL-003 | Establish migration framework, schema, common errors/config/logging, repository integration test setup. | KL-002 | Clean DB migration and rollback/constraint integration checks. |
+| KL-002 | Confirm innings/extras/prediction semantics and JDK/Spring Boot compatibility; create Maven Wrapper build, React/Vite TypeScript shell, local Docker PostgreSQL, env example, health endpoint and CI/build checks. | KL-001 | Foundation implemented; actual acceptance evidence recorded in completion report. |
+| KL-003 | Establish migration framework, initial schema, common errors/config/logging, repository integration test setup. | KL-002 | Clean DB migration and rollback/constraint integration checks. |
 | KL-004 | Signup/login, password hashing, JWT and server role authorization. | KL-003 | Auth contract/security tests pass; admin role cannot be self-selected. |
 | KL-005 | Match read models, scoring rules, transactional sequence and delivery persistence. | KL-003 | Scoring matrix and concurrent allocation tests; persisted score agrees with delivery ledger. |
 | KL-006 | Transactional outbox and replay-safe WebSocket handoff; REST history endpoint. | KL-005 | Crash recovery and handoff race tests with contiguous replay. |

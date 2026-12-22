@@ -1,0 +1,12 @@
+#!/bin/sh
+set -eu
+MAVEN_VERSION=3.9.12
+MAVEN_HOME="${HOME}/.m2/wrapper/dists/apache-maven-${MAVEN_VERSION}-bin/krikbuzz"
+if [ ! -x "${MAVEN_HOME}/bin/mvn" ]; then
+  BASE="${TMPDIR:-/tmp}/krikbuzz-maven-${MAVEN_VERSION}"
+  mkdir -p "$BASE"
+  curl -fsSL "https://repo.maven.apache.org/maven2/org/apache/maven/apache-maven/${MAVEN_VERSION}/apache-maven-${MAVEN_VERSION}-bin.tar.gz" -o "$BASE/maven.tar.gz"
+  mkdir -p "$MAVEN_HOME"
+  tar -xzf "$BASE/maven.tar.gz" --strip-components=1 -C "$MAVEN_HOME"
+fi
+exec "$MAVEN_HOME/bin/mvn" "$@"

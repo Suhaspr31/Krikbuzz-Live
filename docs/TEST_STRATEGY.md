@@ -1,6 +1,6 @@
 # Test Strategy
 
-Tests are planned; none were run or added in KL-001. Use deterministic clocks, seeded data, provider fakes and PostgreSQL integration containers where Docker is available. Unit tests should not require external AI calls.
+KL-002 adds Spring context and health contract tests. Execution is environment-dependent; consult the KL-002 completion report before treating tests as passing. Later tests should use deterministic clocks, seeded data, provider fakes and PostgreSQL integration containers where Docker is available. Unit tests should not require external AI calls.
 
 ## Layers
 

@@ -1,6 +1,18 @@
 # Requirements Traceability
 
-This maps requirements to planned components and verification. Nothing listed is implemented yet.
+This maps requirements to planned components and verification. KL-002 implements only the project foundation and a public health endpoint; other challenge features remain unimplemented.
+
+## KL-002 completion evidence
+
+| Item | Implemented artifact | Verification status |
+|---|---|---|
+| Foundation | `backend/pom.xml`, Maven wrapper scripts, React/Vite/TypeScript app, Tailwind Vite integration | Build checks must be reported from actual local execution. |
+| Health API | `HealthController` at `GET /api/health`, exact `{"status":"ok"}` body, public security rule | Automated MockMvc contract test added. |
+| Local database | PostgreSQL 17 Compose service, localhost-only binding, persistent named volume and health check; Flyway dependency/config present | Docker startup must be reported only if Docker can run. No cricket schema is included. |
+| Frontend shell | responsive project header, API status, loading/unavailable/placeholder states and typed health client | Typecheck and production build added to CI. |
+| CI/config/docs | `.github/workflows/ci.yml`, environment example, ignore rules, README local setup | CI workflow created; not remotely executed in KL-002. |
+
+No M1–M8 domain requirement is claimed complete. Health API is a KL-002 foundation item, not a substitute for match functionality.
 
 | Requirement | Planned components | Verification |
 |---|---|---|
