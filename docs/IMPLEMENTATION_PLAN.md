@@ -1,0 +1,25 @@
+# Implementation Plan (KL-002 onward)
+
+Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days for integration and demo hardening. Dates are planning guidance, not commitments. Every stage requires review before claiming functionality.
+
+| ID | Work | Depends on | Exit evidence |
+|---|---|---|---|
+| KL-002 | Confirm innings/extras/prediction semantics and JDK/Spring Boot compatibility; create Maven Wrapper build, React/Vite TypeScript skeleton, local Docker PostgreSQL, env example, health endpoint and CI/build checks. | KL-001 | Fresh clone builds with wrapper/npm; health returns exact contract; no secrets committed. |
+| KL-003 | Establish migration framework, schema, common errors/config/logging, repository integration test setup. | KL-002 | Clean DB migration and rollback/constraint integration checks. |
+| KL-004 | Signup/login, password hashing, JWT and server role authorization. | KL-003 | Auth contract/security tests pass; admin role cannot be self-selected. |
+| KL-005 | Match read models, scoring rules, transactional sequence and delivery persistence. | KL-003 | Scoring matrix and concurrent allocation tests; persisted score agrees with delivery ledger. |
+| KL-006 | Transactional outbox and replay-safe WebSocket handoff; REST history endpoint. | KL-005 | Crash recovery and handoff race tests with contiguous replay. |
+| KL-007 | Demo simulator lease, scheduled delivery generation and safe cycle/innings transitions. | KL-005, KL-006 | At least one delivery per <=3 sec under local profile; restart and single-owner tests; seq never resets. |
+| KL-008 | Prediction locking, settlement, idempotent points and leaderboard. | KL-005 | Race and settlement integration cases pass. |
+| KL-009 | Chat, rolling-window limiter and moderation adapter/fail-safe behavior. | KL-004, KL-003 | API 422/429 contract and provider outage tests. |
+| KL-010 | Async commentary and facts-only Ask service, bounded executor and provider adapter. | KL-005, KL-003 | Failure isolation, grounding/refusal and numeric support tests. |
+| KL-011 | Mobile-first frontend match centre, auth, live history/reconnect, prediction, chat, leaderboard, ask and accessible states. | KL-004–010 contracts | Browser journeys, responsive and accessibility review. |
+| KL-012 | End-to-end integration, 50-client latency/load profile, threat review, deployment candidate and demo rehearsal. | KL-002–011 | Recorded results, known limits, no unresolved critical defects. |
+
+## Critical path and scope control
+
+Protect schema/scoring/replay and end-to-end demo first. Optional work only after all required features are integrated: multiple matches, live external score ingestion, richer player stats, push notifications, social profiles, advanced AI personalization. Cut optional work before compromising sequence correctness, auth, prediction idempotency, grounding, accessibility, or end-to-end verification. Keep one source of truth in PostgreSQL and avoid microservices.
+
+## Immediate decisions
+
+Confirm supported overs/innings and tie/boundary behavior; precise over-run bucket calculation including extras; moderation fail-safe UX; JWT lifetime and WebSocket credential strategy; deployment host and database retention; load-test percentile/environment. Resolve these before their dependent implementation stages.

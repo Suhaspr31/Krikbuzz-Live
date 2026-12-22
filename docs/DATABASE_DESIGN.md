@@ -1,0 +1,52 @@
+# Database Design
+
+**Engine:** PostgreSQL. Proposed schema; migrations and tables do not exist yet. Use Flyway or Liquibase and additive, reviewed migrations.
+
+```mermaid
+erDiagram
+  app_user ||--o{ prediction : submits
+  match ||--o{ innings_state : contains
+  match ||--o{ delivery : records
+  match ||--o{ event_outbox : emits
+  app_user ||--o{ chat_message : writes
+  match ||--o{ chat_message : has
+  app_user ||--o{ prediction_award : receives
+  prediction ||--o| prediction_award : settles
+  match ||--o{ prediction : offers
+  match ||--o{ simulator_lease : leased_by
+  match ||--o{ ai_commentary : annotates
+```
+
+## Tables and constraints
+
+| Table | Key fields and constraints |
+|---|---|
+| `app_user` | `id UUID PK`, `email CITEXT UNIQUE NOT NULL`, `password_hash`, `display_name`, `role` constrained to FAN/ADMIN, timestamps. Never persist plaintext password or bearer token. |
+| `match` | `id TEXT PK` (supports `demo`), status, home/away labels, `last_seq BIGINT NOT NULL DEFAULT 0 CHECK >=0`, current innings/over state and timestamps. Row lock is sequence allocator. |
+| `innings_state` | `match_id FK`, innings number, batting team, runs, wickets, legal balls, status; PK `(match_id, innings_no)`; checks nonnegative and wickets within configured rules. |
+| `delivery` | `match_id FK`, `seq BIGINT`, innings, over number, legal-ball index nullable for illegal ball, batter/bowler IDs or labels, batter runs, extras breakdown, wicket flag/type, total runs, legal flag, created time; PK `(match_id, seq)`. Check nonnegative components and `total_runs` consistency. |
+| `event_outbox` | `id BIGSERIAL PK`, match/seq FK to delivery, event type/payload, created/published timestamps, attempts; UNIQUE `(match_id, seq, event_type)`. Payload can be reconstructed from delivery. |
+| `prediction` | `id UUID PK`, user/match FKs, innings/over, bucket enum-like check, created time; UNIQUE `(user_id, match_id, innings_no, over_no)`. |
+| `prediction_award` | prediction PK/FK UNIQUE, user/match FKs, points CHECK in (0,3,10), actual bucket, settled time. One settlement per prediction. |
+| `chat_message` | `id UUID PK`, match/user FKs, text length constraint, moderation status/provider metadata, created time. Persist only accepted messages; avoid storing sensitive moderation content unnecessarily. |
+| `ai_commentary` | delivery composite FK, status, text, provider/model, timestamps/error code; PK `(match_id, seq)` so one result slot per delivery. |
+| `simulator_lease` | match PK/FK, owner UUID, generation bigint, lease expiry, cycle marker. Updates use compare-and-set/fencing. |
+
+## Indexes
+
+- `delivery(match_id, seq)` primary key supports ordered replay; optionally `(match_id, innings_no, over_no, seq)` for over aggregation.
+- `event_outbox(published_at, id)` partial index where unpublished, for relay polling.
+- `prediction(match_id, innings_no, over_no)` for settlement; user lookup index `(user_id, created_at DESC)`.
+- `prediction_award(match_id, user_id)` and aggregate leaderboard index `(match_id, user_id)`.
+- `chat_message(match_id, created_at DESC)` for recent chat; `(user_id, created_at DESC)` for rate-limit audit if persisted limiter is selected.
+- `ai_commentary(status, created_at)` for pending jobs.
+
+## Transactions and semantics
+
+Scoring transaction locks match row, allocates sequence, inserts delivery, advances score/innings state, inserts outbox, commits. All changes roll back together. Outbox relay sends after commit and marks published; crash after send before mark can duplicate, so consumers deduplicate by sequence. Replay reads committed delivery rows ordered by sequence. Email normalization must be consistent with CITEXT or application canonicalization.
+
+Prediction locking races with first delivery: both lock the relevant match/innings state, and server time is not used as sole authority. First persisted delivery makes the over locked. Settlement locks prediction/over, calculates exact bucket, inserts unique award, and commits. Leaderboard sums awards, with deterministic tie order (points desc, then user ID or agreed secondary metric). Chat rate limiting across replicas needs PostgreSQL-backed atomic window/token bucket or a single instance; in-memory limiter alone is not adequate for multi-instance deployment.
+
+## Cricket rule assumptions needing confirmation
+
+Wides and no-balls add extras and do not increment legal-ball count; byes/leg-byes are legal deliveries absent another illegal condition. A wicket on a no-ball is restricted by wicket type; run-out can occur. Over number derives from `legal_balls / 6`, while display ball from remainder; illegal deliveries do not advance it. Total runs include batter runs plus extras exactly once. Document treatment of penalty runs, retired hurt, innings declarations, and over-ending boundaries before feature implementation. Sequence remains monotonic across innings and simulated cycles.
