@@ -1,11 +1,12 @@
 # Test Strategy
 
-KL-002 adds Spring context and health contract tests. Execution is environment-dependent; consult the KL-002 completion report before treating tests as passing. Later tests should use deterministic clocks, seeded data, provider fakes and PostgreSQL integration containers where Docker is available. Unit tests should not require external AI calls.
+KL-002 adds health/security contract tests; KL-003 adds PostgreSQL 17 Testcontainers integration tests. PostgreSQL tests require Docker and use an ephemeral container, never the developer's persistent Compose volume. Without Docker, Testcontainers marks database tests skipped; it does not claim migration or database behavior passed. Unit tests should not require external AI calls.
 
 ## Layers
 
 - **Unit:** cricket score calculator (wides, no-balls, byes, wickets, legal balls, over/run rate); bucket and points logic; DTO validation; auth rules; simulator state/cycle; replay ordering and dedupe.
 - **Integration:** real PostgreSQL migrations, transaction rollback, lock behavior, uniqueness, outbox recovery, repository queries, HTTP security and WebSocket handler with embedded server.
+- **KL-003 database integration:** clean Flyway migration plus Hibernate validation; duplicate normalized email/prediction rejection; parallel sequence allocation; delivery/outbox rollback; outbox consistency; sequence continuity over multiple cycles.
 - **Contract:** endpoint paths and JSON shapes in `API_CONTRACT.md`; status codes (including 422 and 429); generated client compatibility; WebSocket event shape and sequence type.
 - **Concurrency:** parallel score submissions produce unique contiguous committed sequences; prediction submit races first ball; duplicate relay is harmless; single simulator lease; chat window limits; simultaneous prediction settlement yields one award.
 - **AI safety:** tests use stubbed providers. Assert question prompts receive only database facts; fabricated unsupported numbers are refused; provider output numbers are checked against supplied evidence or stripped/refused; prompt injection cannot expand the fact set. Test timeout, quota error, malformed output, empty response and moderation uncertainty. Do not treat model self-report as proof.

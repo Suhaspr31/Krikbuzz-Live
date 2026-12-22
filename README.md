@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-002 establishes the project foundation: a Spring Boot API with a public health endpoint, a responsive React shell that checks API health, and local PostgreSQL infrastructure. Cricket scoring, accounts, match data, realtime delivery, predictions, chat and AI are not implemented.
+Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-003 provides a Spring Boot API foundation, public health endpoint, responsive React shell, PostgreSQL 17 schema and persistence models. Scoring calculations, accounts, realtime delivery, prediction logic, chat workflows and AI are not implemented.
 
 ## Planned architecture
 
@@ -8,15 +8,15 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 
 ## Development stages
 
-1. KL-002: project foundation, health endpoint, frontend shell and local PostgreSQL workflow (current).
-2. KL-003: schema/migrations, common API conventions and PostgreSQL integration test setup.
+1. KL-002: project foundation, health endpoint, frontend shell and local PostgreSQL workflow (complete).
+2. KL-003: schema, migrations, domain mappings and transactional persistence seam (implemented; DB integration verification awaits Docker access).
 3. Implement replay-safe WebSocket delivery and the single-instance demo simulator.
 4. Implement predictions, leaderboard, chat moderation, and grounded asynchronous AI features.
 5. Build responsive accessible frontend, then complete automated verification and deployment documentation/configuration.
 
 ## Current status
 
-KL-001 documentation and KL-002 foundation. Only `GET /api/health` is implemented on the backend. Frontend currently shows connection/loading/unavailable states and a placeholder match centre. No full match functionality is implemented. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
+KL-001 documentation plus KL-002/KL-003 foundations. `GET /api/health` is the only public API. Database entities and transaction primitives exist, but no match scoring endpoint or complete domain workflow exists. Frontend shows API status and a placeholder match centre. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
 
 ## Local prerequisites and constraints
 
@@ -69,13 +69,17 @@ npm run build
 
 `POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `VITE_API_BASE_URL` configures the frontend health client. Example values are development-only; never reuse them for a public deployment.
 
+### Database verification and timezone
+
+Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL integration tests use disposable PostgreSQL 17 Testcontainers, not the Compose volume. Run `cd backend; .\mvnw.cmd clean test`; if Docker Desktop is unavailable, the database integration tests are reported as skipped and migration/schema validation is still outstanding. Application/JDBC/Hikari timestamps use UTC (`Instant`, Hibernate JDBC timezone, session `SET TIME ZONE 'UTC'`, and JVM default UTC); this avoids JVM timezone names that PostgreSQL may reject.
+
 ## Known limitations
 
-The health endpoint is process liveness, not proof that PostgreSQL is ready. Flyway is wired but no domain migrations/schema exist. Health is the only implemented API. The frontend is a shell, not a scoreboard. Signup/login, role management, scoring, WebSocket, simulator, predictions, chat and AI are not implemented. Local Docker is the primary development setup; no public uptime is promised.
+The health endpoint is process liveness, not proof PostgreSQL is ready. Schema and migration files are present, but migration execution/schema validation were not verified because Docker daemon access was unavailable. Health is the only implemented API. Frontend is a shell, not a scoreboard. Signup/login, scoring rules and APIs, WebSocket, simulator, prediction logic, chat workflow and AI are not implemented. Local Docker is the primary development setup; no public uptime is promised.
 
 ## Next milestone
 
-KL-003: establish the database schema and initial migration approach, common error/configuration conventions and PostgreSQL-backed integration test setup. No Git commit is made automatically.
+KL-004: implement secure signup/login and role authorization using the user entity, after verifying KL-003 migrations and schema against PostgreSQL 17. No Git commit is made automatically.
 
 ## Documentation
 

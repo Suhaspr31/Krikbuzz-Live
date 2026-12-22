@@ -1,0 +1,42 @@
+package com.krikbuzz.live.match;
+
+import com.krikbuzz.live.domain.CricketMatch;
+import com.krikbuzz.live.domain.DeliveryRecord;
+import com.krikbuzz.live.domain.MatchEventOutbox;
+import com.krikbuzz.live.persistence.CricketMatchRepository;
+import com.krikbuzz.live.persistence.DeliveryRecordRepository;
+import com.krikbuzz.live.persistence.InningsStateRepository;
+import com.krikbuzz.live.persistence.MatchEventOutboxRepository;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+import java.util.function.Function;
+import java.util.function.LongFunction;
+import java.util.Map;
+
+/** Persistence boundary for the future scorer. It never publishes to WebSocket. */
+@Service
+public class DeliveryPersistenceService {
+    private final CricketMatchRepository matches;
+    private final DeliveryRecordRepository deliveries;
+    private final InningsStateRepository innings;
+    private final MatchEventOutboxRepository outbox;
+    public DeliveryPersistenceService(CricketMatchRepository matches, DeliveryRecordRepository deliveries,
+                                      InningsStateRepository innings, MatchEventOutboxRepository outbox) {
+        this.matches = matches; this.deliveries = deliveries; this.innings = innings; this.outbox = outbox;
+    }
+
+    @Transactional
+    public long persist(String matchId, String eventType, LongFunction<DeliveryRecord> deliveryFactory,
+                        Function<DeliveryRecord, Map<String, Object>> payloadFactory) {
+        CricketMatch lockedMatch = matches.findByIdForUpdate(matchId)
+                .orElseThrow(() -> new IllegalArgumentException("Unknown match"));
+        long seq = lockedMatch.allocateNextSequence();
+        DeliveryRecord delivery = deliveryFactory.apply(seq);
+        var managedInnings = innings.findById(delivery.inningsId())
+                .orElseThrow(() -> new IllegalArgumentException("Unknown innings"));
+        delivery.applyToInnings(managedInnings);
+        deliveries.saveAndFlush(delivery);
+        outbox.saveAndFlush(new MatchEventOutbox(delivery, lockedMatch, seq, eventType, payloadFactory.apply(delivery)));
+        return seq;
+    }
+}

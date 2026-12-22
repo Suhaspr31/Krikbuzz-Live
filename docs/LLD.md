@@ -1,6 +1,6 @@
 # Low-Level Design
 
-Proposed Java package root `...krikbuzz`; names below are design roles, not existing classes. No application code exists yet.
+Java package root `com.krikbuzz.live`. KL-003 implements the persistence and domain foundation described below. Public feature controllers and business workflows remain future work.
 
 | Module | Important classes / responsibility |
 |---|---|
@@ -12,6 +12,10 @@ Proposed Java package root `...krikbuzz`; names below are design roles, not exis
 | chat | `ChatController`, `ChatService`, `ChatRateLimiter`, `ModerationPort`, provider adapter. Limit check and persistence; fail closed for uncertain moderation per defined policy; abusive content returns 422. |
 | ai | `CommentaryService`, `QuestionService`, `VerifiedMatchFactsRepository`, `AiProvider` interface, provider adapters, bounded `AiTaskExecutor`. Commentary status can be pending/ready/failed; question prompt receives facts only. |
 | common | DTO validation, `ApiExceptionHandler`, error DTO, clock, correlation/logging configuration. |
+
+Implemented entities include `AppUser`, `Team`, `Player`, `CricketMatch`, `MatchCycle`, `InningsState`, `MatchCyclePlayer`, `DeliveryRecord`, `MatchEventOutbox`, `Prediction`, `PredictionAward`, `ChatMessage`, and `AiCommentary`. Repositories are in `com.krikbuzz.live.persistence`. `PredictionBucketConverter` maps Java bucket enums to the contract literals `0-5`, `6-10`, and `11+`.
+
+`CricketMatchRepository.findByIdForUpdate` is the row-lock boundary. `MatchSequenceAllocator` offers a transactional allocation primitive. `DeliveryPersistenceService.persist` locks the match, allocates sequence, updates innings aggregates, and persists delivery plus JSONB outbox row in one transaction. It does not publish or implement cricket scoring calculations.
 
 ## Transaction and concurrency rules
 

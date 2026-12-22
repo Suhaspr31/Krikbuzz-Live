@@ -1,6 +1,6 @@
 # Database Design
 
-**Engine:** PostgreSQL. Proposed schema; migrations and tables do not exist yet. Use Flyway or Liquibase and additive, reviewed migrations.
+**Engine:** PostgreSQL 17. KL-003 adds Flyway migration `V1__create_cricket_domain_schema.sql`; Hibernate runs in `validate` mode and never creates or mutates schema.
 
 ```mermaid
 erDiagram
@@ -41,6 +41,10 @@ erDiagram
 - `chat_message(match_id, created_at DESC)` for recent chat; `(user_id, created_at DESC)` for rate-limit audit if persisted limiter is selected.
 - `ai_commentary(status, created_at)` for pending jobs.
 
+KL-003 tables are `app_user`, `team`, `player`, `cricket_match`, `match_cycle`, `innings_state`, `match_cycle_player`, `delivery_record`, `match_event_outbox`, `prediction`, `prediction_award`, `chat_message`, and `ai_commentary`. Simulator lease is deferred until simulator work. Match ID accepts `demo`; each cycle has a UUID identity and match-local cycle number. Delivery sequence is unique per match and `cricket_match.last_seq` is never reset between cycles.
+
+Delivery coordinates use zero-based `over_number` and one-based physical `delivery_in_over`. Physical ordinal advances for every delivery, while `innings_state.legal_balls` advances only for legal deliveries. `total_runs` is constrained to batter runs plus supported extras. The scorecard can be reconstructed from ordered delivery rows; innings state is the transactionally maintained current aggregate.
+
 ## Transactions and semantics
 
 Scoring transaction locks match row, allocates sequence, inserts delivery, advances score/innings state, inserts outbox, commits. All changes roll back together. Outbox relay sends after commit and marks published; crash after send before mark can duplicate, so consumers deduplicate by sequence. Replay reads committed delivery rows ordered by sequence. Email normalization must be consistent with CITEXT or application canonicalization.
@@ -52,3 +56,9 @@ Prediction locking races with first delivery: both lock the relevant match/innin
 Wides and no-balls add extras and do not increment legal-ball count; byes/leg-byes are legal deliveries absent another illegal condition. A wicket on a no-ball is restricted by wicket type; run-out can occur. Over number derives from `legal_balls / 6`, while display ball from remainder; illegal deliveries do not advance it. Total runs include batter runs plus extras exactly once. Document treatment of penalty runs, retired hurt, innings declarations, and over-ending boundaries before feature implementation. Sequence remains monotonic across innings and simulated cycles.
 
 KL-002 selects simplified T20 rules with strike rotation, legal/illegal delivery handling, wides, no-balls, wickets and extras. Prediction buckets count total team runs in the over, including extras. Detailed uncommon cases remain a KL-003+ rules decision.
+
+## Implemented transaction foundation
+
+`MatchSequenceAllocator` locks a match row with `PESSIMISTIC_WRITE`, increments `last_seq`, and flushes within one transaction. `DeliveryPersistenceService` performs the same lock/allocation path, updates the innings aggregate, inserts a delivery and its JSONB outbox row before commit. An outbox persistence error rolls the whole unit back, including the increment. This ticket does not publish events. Outbox consumers must publish only committed rows and tolerate relay duplicates.
+
+Email normalization is stored separately and uniquely indexed using Java `Locale.ROOT` lowercasing. Timestamps use Java `Instant`/PostgreSQL `TIMESTAMPTZ`; Hibernate JDBC and Hikari sessions are configured for UTC, and application startup sets the JVM default to UTC. PostgreSQL integration tests use isolated PostgreSQL 17 Testcontainers; this run lacked Docker access, so relational integration cases were skipped.

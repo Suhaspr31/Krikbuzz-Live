@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to planned components and verification. KL-002 implements only the project foundation and a public health endpoint; other challenge features remain unimplemented.
+This maps requirements to planned components and verification. KL-003 implements database/domain foundations only. Scoring rules, auth endpoints, prediction logic, WebSocket delivery, chat, simulator and AI remain unimplemented.
 
 ## KL-002 completion evidence
 
@@ -13,6 +13,17 @@ This maps requirements to planned components and verification. KL-002 implements
 | CI/config/docs | `.github/workflows/ci.yml`, environment example, ignore rules, README local setup | CI workflow created; not remotely executed in KL-002. |
 
 No M1–M8 domain requirement is claimed complete. Health API is a KL-002 foundation item, not a substitute for match functionality.
+
+## KL-003 completion evidence
+
+| Item | Artifact | Verification status |
+|---|---|---|
+| Relational schema | Flyway V1: users, teams/players, match/cycle/innings, delivery, outbox, prediction/award, chat and commentary | Added; migration/schema validation requires Docker and was skipped here. |
+| Domain mappings | JPA entities, enums, bucket converter, repositories | Sources compile; Hibernate validation is in Testcontainers context but skipped without Docker. |
+| Sequence and atomic persistence seam | Pessimistic row-lock allocator and transactional delivery/innings/outbox service | Tests added for concurrency, rollback and cycle continuity; integration tests skipped without Docker. |
+| Health/security | Existing health contract plus protected-path test | 2 health/security tests passed. |
+
+No authentication workflow, scoring engine, prediction scoring, chat moderation, commentary generation, simulator or WebSocket broadcaster is claimed implemented.
 
 | Requirement | Planned components | Verification |
 |---|---|---|
