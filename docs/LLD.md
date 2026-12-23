@@ -1,6 +1,6 @@
 # Low-Level Design
 
-Java package root `com.krikbuzz.live`. KL-006 includes scoring, public match reads, authentication, and realtime delivery. Prediction, chat, and AI workflows remain future work.
+Java package root `com.krikbuzz.live`. KL-008 adds authenticated fan chat, durable history, deterministic baseline moderation, rate limiting and a separate realtime stream. AI commentary and grounded question workflows remain future work.
 
 | Module | Important classes / responsibility |
 |---|---|
@@ -9,7 +9,7 @@ Java package root `com.krikbuzz.live`. KL-006 includes scoring, public match rea
 | realtime | `MatchWebSocketHandler`, `MatchWebSocketHandshakeInterceptor`, `WebSocketReplayService`, `RealtimeSessionRegistry`, bounded `RealtimeClient`, `OutboxDispatcher`, `OutboxDispatchService`. Register-buffer-replay-drain state machine; event is `{type:"ball",matchId,seq,...}`. |
 | simulator | `DemoSimulator`, `SimulatorLeaseService`, `SimulationScript`, scheduled tick. Single lease, fenced generation and idempotent scoring command. |
 | predictions | `PredictionController`, `PredictionService`, `PredictionRepository`, `PredictionSettlementService`, `LeaderboardQueryService`. Unique user/innings/over; lock before first delivery; settlement transaction with unique award. |
-| chat | `ChatController`, `ChatService`, `ChatRateLimiter`, `ModerationPort`, provider adapter. Limit check and persistence; fail closed for uncertain moderation per defined policy; abusive content returns 422. |
+| chat | `ChatController`, `ChatService`, `ChatRateLimiter`, `ChatModerationService`, `ChatHistoryStore`, `ChatBroadcastDispatcher`, `ChatCommitListener`, `ChatWebSocketHandler`, match-scoped `ChatSessionRegistry` and bounded `ChatRealtimeClient`. |
 | ai | `CommentaryService`, `QuestionService`, `VerifiedMatchFactsRepository`, `AiProvider` interface, provider adapters, bounded `AiTaskExecutor`. Commentary status can be pending/ready/failed; question prompt receives facts only. |
 | common | DTO validation, `ApiExceptionHandler`, error DTO, clock, correlation/logging configuration. |
 
@@ -28,6 +28,10 @@ Leaderboard reads page at most 100 rows. Order is total points descending, earli
 The `/ws` handshake validates match ID, nonnegative exclusive cursor, existence, and explicit browser-origin allowlist. It rejects URL credentials and accepts no client messages. Each socket has 128-event replay/outgoing bounds, with a shared eight-thread sender pool, four-thread replay pool, and 100-session cap. Slow or gapped clients close with 1013 and reconnect from their last processed sequence. Send/replay failures use 1011/1012. Executors stop during context shutdown.
 
 Replay registers the connection before reading the committed high-water sequence. It reads persisted deliveries for `since < seq <= boundary` in 128-row pages, checks contiguity, then drains buffered events above the boundary. Overlap at or below the boundary is deduplicated. Outbox dispatch and the session registry are process-local; complete fan-out is supported for one application instance. Multi-instance deployment requires a shared broker.
+
+Chat uses a separate match-local `chat_seq`, never the ball `seq`. The V4 cursor row serializes allocation and durable publication progress. The REST history API reads `APPROVED` rows and pages newest-first with an exclusive `before=chatSeq` cursor. `/ws/chat` registers a buffering client, reads a database boundary, replays up to 128 records, then merges live events above that boundary. The after-commit listener locks `chat_match_cursor`, reads any committed sequence gap in order, queues events through the local session registry and advances `last_published_seq`. A rollback creates neither a durable row nor a listener callback.
+
+Chat submission derives user identity from the JWT subject. The service NFC-normalizes text, collapses whitespace, rejects control/malformed Unicode and enforces 500 code points. Deterministic rules reject configured blocked terms, three or more links and an identical user/match message within 30 seconds. Accepted rows are tagged `APPROVED`; rejected bodies are not stored. The rolling limiter permits five attempts per user per ten seconds, holds at most 10,000 in-process user windows and expires idle windows. These controls are single-instance only. This is a local baseline, not semantic or AI moderation; it cannot reliably detect nuanced harassment, hate, threats or context, so the SRS M5 AI wording remains open.
 
 ## Transaction and concurrency rules
 

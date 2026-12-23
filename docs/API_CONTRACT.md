@@ -16,7 +16,8 @@ All endpoints below are required names and remain unchanged. Base path `/api`; J
 | `GET /api/matches/{id}/predictions/me` | FAN | `200` array of only the caller's predictions, including cycle, state, actual bucket and points after settlement. |
 | `GET /api/matches/{id}/leaderboard?page=0&size=50` | FAN/ADMIN | `200 {matchId,page,size,totalEntries,entries:[{rank,userId,name,points,predictionCount,settledCount,correctPredictions,accuracyPercent}]}`; page size is 1–100. |
 | `GET /api/matches/{id}/leaderboard/me` | FAN/ADMIN | Caller-only rank and totals; rank and accuracy are null before the caller has a ranked prediction. |
-| `POST /api/matches/{id}/chat` | fan | Body `{text}`. `201 {id,userId,name,text,createdAt}` accepted; `422` abusive/uncertain moderation rejection; `429` over five messages in rolling 10 seconds. |
+| `POST /api/matches/{id}/chat` | FAN/ADMIN | Body `{text}`. `201 {type,id,matchId,chatSeq,sender,text,createdAt}`; `400` invalid/oversized text, `401` anonymous, `403` other role, `404` unknown match, `422` deterministic moderation rejection, `429` over five attempts in a rolling 10 seconds with `Retry-After`. Sender identity comes only from JWT. |
+| `GET /api/matches/{id}/chat?limit=50&before={chatSeq}` | public, read-only | `200 {matchId,limit,messages:[{type,id,matchId,chatSeq,sender,text,createdAt}],nextCursor}`; newest first, limit 1–100, `before` is exclusive. `404` unknown match, `400` invalid cursor/page size. |
 | `POST /api/matches/{id}/ask` | fan | Body `{question}`. `200 {answer}`; unsupported facts receive a clear refusal, not invented figures. `503` if no usable answer service. |
 | `POST /api/matches/{id}/simulate` | admin | Performs one deterministic demo delivery and returns the persisted ball event (`200`). `401` anonymous, `403` non-admin, `404` unknown match. |
 
@@ -58,9 +59,38 @@ Each text frame is one UTF-8 JSON event: `{type:"ball",matchId,seq,cycle,innings
 
 On connection the server registers the client in a buffering state before reading the committed high-water sequence. It replays durable delivery rows from `since` through that boundary in bounded pages, then drains buffered live events above the boundary. Sequence checks deduplicate overlap and close on any missing sequence rather than silently skipping it. The client stores its last fully processed sequence and reconnects with that cursor; delivery is at least once at the socket boundary, so clients deduplicate by `(matchId,seq)`.
 
-Close codes: `1000` normal closure; `1008` unsupported inbound commands or policy violation; `1009` message-size violation; `1011` send/replay failure; `1012` service restart/replay worker unavailable; `1013` bounded queue/backlog overflow. For retryable closes, reconnect with the last processed cursor. The server accepts no client messages (chat is not part of this milestone). Text/binary input is limited to 4 KiB/1 KiB and the endpoint has a 120-second idle timeout. Browser origins come from `WEBSOCKET_ALLOWED_ORIGINS`, falling back to `CORS_ALLOWED_ORIGINS`; no wildcard default is used.
+Close codes: `1000` normal closure; `1008` unsupported inbound commands or policy violation; `1009` message-size violation; `1011` send/replay failure; `1012` service restart/replay worker unavailable; `1013` bounded queue/backlog overflow. For retryable ball-socket closes, reconnect with the last processed ball cursor. The `/ws` server accepts no client messages. Text/binary input is limited to 4 KiB/1 KiB and the endpoint has a 120-second idle timeout. Browser origins come from `WEBSOCKET_ALLOWED_ORIGINS`, falling back to `CORS_ALLOWED_ORIGINS`; no wildcard default is used. Chat has a separate read-only `/ws/chat` endpoint and cursor described below.
 
 The outbox poller reads committed unpublished rows in bounded, ordered batches, queues each event to bounded per-client buffers, and marks the row relayed only after local enqueue. If no spectators are connected, the outbox may be marked relayed because reconnect replay reads the durable delivery ledger, not the relay marker. A relay crash can cause duplicate enqueue; sequence deduplication makes this safe. The in-memory fan-out and poller are a **single-application-instance MVP**. Multiple application instances need a shared broker or equivalent fan-out before they can claim complete delivery to clients on every node.
+
+## Chat
+
+Authenticated FAN or ADMIN sends plain text with `POST /api/matches/demo/chat`:
+
+```http
+Authorization: Bearer <short-lived JWT>
+Content-Type: application/json
+```
+
+```json
+{"text":"Great over, well bowled!"}
+```
+
+```json
+{"type":"chat","id":"<database-generated UUID>","matchId":"demo","chatSeq":18,"sender":"Cricket Fan","text":"Great over, well bowled!","createdAt":"2026-12-23T09:00:00Z"}
+```
+
+The server uses the JWT subject for `user_id`; submitted `userId`, `sender`, or `displayName` fields are ignored. Text is NFC-normalized, surrounding whitespace is removed, internal Unicode whitespace is collapsed, non-whitespace control characters and malformed surrogate values are rejected, and the normalized message is limited to 500 Unicode code points. It is returned as untrusted plain text; clients must render it as text and escape it in HTML contexts.
+
+The free deterministic moderation baseline rejects a configured `CHAT_BLOCKED_TERMS` term, more than two links, or the same normalized message from the same user and match within 30 seconds. Rejections return 422 and are not stored or broadcast. Accepted rows use `moderation_status=APPROVED`. There is no semantic or AI moderation in KL-008; this baseline cannot reliably recognize nuanced harassment, hate speech, threats, or context. This is a documented gap against SRS M5’s AI-moderation wording and requires a separate provider decision before claiming that part of M5 complete.
+
+The server permits five structurally valid send attempts per authenticated user per rolling ten seconds. A sixth receives 429 and a `Retry-After` header. The limiter is an in-process bounded LRU window for up to 10,000 users, with idle expiration; it does not coordinate across application instances. No user identity or token is included in public chat messages.
+
+History pages are ordered by the match-local `chatSeq` descending. `nextCursor` is the sequence of the oldest returned item when an older page exists; send it as the next exclusive `before` value. Pagination therefore does not depend on timestamp precision or UUID ordering. `GET` is public and filters by match in every query.
+
+Chat uses a separate endpoint: `ws://localhost:8080/ws/chat?matchId=demo&since=17`. A connection without `since` starts live at the database high-water mark; a reconnect supplies the last fully processed `chatSeq`. Frames are `{type:"chat",id,matchId,chatSeq,sender,text,createdAt}`. The endpoint is read-only, uses the same explicit origin allowlist as `/ws`, rejects unknown or token-like query parameters, and does not accept JWTs in URLs. A register-buffer-replay handoff replays `since < chatSeq <= boundary` and then drains ordered buffered messages above the boundary. Replay is capped at 128 messages. A larger backlog or a slow consumer is closed with 1013; the client fetches REST history and reconnects from the latest applied cursor. Chat shares the existing bounded sender executor but does not share ball events, cursors, or outbox rows.
+
+`chat_match_cursor` allocates a per-match sequence under a PostgreSQL row lock. The durable `last_published_seq` and an after-commit listener serialize event publication by sequence. A rolled-back chat write consumes neither sequence nor public event. Publication queues messages to bounded local client buffers; a later reconnect can always recover committed messages from REST. This guarantee is for one application instance. Multi-instance fan-out requires a shared broker and distributed rate limiting.
 
 ## Local realtime and load checks
 
@@ -77,4 +107,4 @@ Reconnect using the greatest sequence fully applied by the client, for example `
 
 Authentication uses short-lived HS256 bearer JWTs. Required claims: `iss`, `aud`, `sub` (user UUID), `iat`, `exp`, and `role`; signature, issuer, audience, and expiry are validated. Database role is read for each authenticated request, so role changes take effect before token expiry. The signing key comes from Base64 `JWT_SECRET_BASE64`, must decode to at least 32 random bytes, and has no source/default fallback. Signup always returns FAN. Admin bootstrap is disabled unless explicitly enabled with operator-supplied email/password environment variables.
 
-Use TLS in public deployment. `GET /api/health`, `POST /api/auth/signup`, `POST /api/auth/login`, and read-only `GET /api/matches/**` are public; all other application requests require Bearer authentication, with `POST /api/matches/{id}/simulate` requiring ADMIN. CORS origins come from `CORS_ALLOWED_ORIGINS` (local default is `http://localhost:5173`). CSRF is disabled only because the API is stateless and authenticates with explicit Bearer headers, not ambient cookies. Bound request sizes and never return password hashes or secrets.
+Use TLS in public deployment. `GET /api/health`, `POST /api/auth/signup`, `POST /api/auth/login`, read-only match and chat history, and the read-only `/ws` and `/ws/chat` subscriptions are public. Chat sends require FAN or ADMIN Bearer authentication; `POST /api/matches/{id}/simulate` requires ADMIN; remaining application requests require Bearer authentication. CORS origins come from `CORS_ALLOWED_ORIGINS` (local default is `http://localhost:5173`). CSRF is disabled only because the API is stateless and authenticates with explicit Bearer headers, not ambient cookies. Chat text is limited to 500 Unicode code points and realtime sessions, queues, replay and serialized event size are bounded. Never return password hashes or secrets.

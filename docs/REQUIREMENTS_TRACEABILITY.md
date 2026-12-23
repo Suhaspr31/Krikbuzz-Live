@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded WebSocket event delivery. Prediction logic, chat and AI remain unimplemented.
+This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded ball events; KL-007 implements prediction settlement; KL-008 implements chat with deterministic baseline moderation. AI moderation/commentary remain future work.
 
 ## KL-002 completion evidence
 
@@ -23,7 +23,7 @@ No M1–M8 domain requirement is claimed complete. Health API is a KL-002 founda
 | Sequence and atomic persistence seam | Pessimistic row-lock allocator and transactional delivery/innings/outbox service | Tests added for concurrency, rollback and cycle continuity; integration tests skipped without Docker. |
 | Health/security | Existing health contract plus protected-path test | 2 health/security tests passed. |
 
-No authentication workflow, scoring engine, prediction scoring, chat moderation, commentary generation, simulator or WebSocket broadcaster is claimed implemented.
+The initial foundation did not include auth, scoring, prediction, moderation, commentary, simulator, or WebSocket workflows; completed milestone evidence follows below.
 
 ## KL-004 completion evidence
 
@@ -55,13 +55,24 @@ No authentication workflow, scoring engine, prediction scoring, chat moderation,
 | Private predictions and deterministic leaderboard | `/predictions/me`, paged `/leaderboard`, `/leaderboard/me`; JWT subject authorization | ownership, role, pagination, accuracy, and tie-order integration cases added. |
 | Realtime prediction notifications | existing KL-006 ball contract | Deferred: REST remains authoritative to preserve strictly increasing delivery event sequence and avoid exposing private prediction data. |
 
+## KL-008 chat evidence
+
+| Requirement | Artifact | Verification status |
+|---|---|---|
+| Match chat persistence and server identity | V1 `chat_message`, `ChatService`, JWT subject, explicit `ChatMessageDto` | PostgreSQL/MockMvc tests added for FAN/ADMIN send, ignored spoof fields and row reload; execution requires Docker. |
+| Safe content and deterministic moderation | `ChatModerationService`, `CHAT_BLOCKED_TERMS`, V1 moderation status | Unit tests cover Unicode, whitespace, control/malformed text, blocked term, repeated text and excess links; integration checks 400/422 and no rejected broadcast. Semantic AI moderation is not implemented. |
+| Abuse control | bounded `ChatRateLimiter` | Unit rolling-window, `Retry-After` and expiry/cap tests; PostgreSQL/API limit case added. Limiting is per application instance. |
+| REST history | `/api/matches/{id}/chat?limit&before` | Exclusive cursor, deterministic order and cross-match tests added. |
+| Chat live and catch-up | V4 `chat_seq`, `chat_match_cursor`, `/ws/chat`, after-commit dispatcher | Embedded-server tests cover clients, rollback, reconnect, origin, cursor checks and concurrent sequence allocation; requires Docker. |
+| Keep ball protocol separate | dedicated chat handler and match-local cursor | Existing `/ws` protocol and tests remain unchanged; full Docker-enabled suite is required for confirmation. |
+
 | Requirement | Planned components | Verification |
 |---|---|---|
 | M1 auth and roles | identity module, JWT filter/service, security policies | unit password/token tests; integration signup/login; contract 401/403; admin endpoint role tests |
 | M2 durable sequence/scoring | ScoringService, ScoreCalculator, match/delivery/outbox repositories | scoring unit matrix; PostgreSQL transaction integration; concurrent sequence allocation; rollback leaves no gap; extras/legal-ball cases |
 | M3 realtime/reconnect | ReplayService, WebSocket handler, outbox relay | replay/live race integration; client dedupe/gap tests; 50-client load with latency and loss metrics; relay crash recovery |
 | M4 predictions | PredictionService, settlement, award and leaderboard queries | boundary bucket tests; lock-vs-first-delivery race; duplicate submit; exactly-once settlement; leaderboard integration |
-| M5 chat | ChatService, limiter, ModerationPort | rolling-window concurrency test; provider moderation contract; fail-safe policy test; abusive 422 API contract |
+| M5 chat | ChatService, limiter, deterministic moderation baseline, chat cursor and WebSocket | rolling-window test; provider-free 422 contract; rollback, replay and cursor-ordering tests. Semantic AI moderation remains outstanding. |
 | M6 commentary and questions | async executor, provider adapter, verified facts query | bounded queue/timeout tests; failure does not block scoring; grounding tests with numeric fact allowlist and unsupported-question refusal |
 | M7 frontend quality | React pages/components and accessibility patterns | responsive viewport checks; keyboard/screen-reader review; loading/empty/error component tests; browser journey tests |
 | M8 demo simulator | lease service, scheduled tick, cycle state | fake-clock schedule tests; multi-worker lease test; restart/cycle reset integration; sequence remains monotonic |

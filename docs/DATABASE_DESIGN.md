@@ -1,6 +1,6 @@
 # Database Design
 
-**Engine:** PostgreSQL 17. KL-003 adds Flyway migration `V1__create_cricket_domain_schema.sql`; Hibernate runs in `validate` mode and never creates or mutates schema.
+**Engine:** PostgreSQL 17. Flyway V1–V4 are the schema authority; Hibernate runs in `validate` mode and never creates or mutates schema.
 
 ```mermaid
 erDiagram
@@ -28,7 +28,8 @@ erDiagram
 | `event_outbox` | `id BIGSERIAL PK`, match/seq FK to delivery, event type/payload, created/published timestamps, attempts; UNIQUE `(match_id, seq, event_type)`. Payload can be reconstructed from delivery. |
 | `prediction` | `id UUID PK`, `user_id`, `match_id`, `cycle_id`, `innings_id`, zero-based `target_over`, bucket (`0-5`, `6-10`, `11+`), `created_at`, lifecycle `state` (`OPEN`, `SETTLED`, `VOID`); UNIQUE `(user_id, cycle_id, innings_id, target_over)`. Cycle/match and innings/cycle composite FKs prevent cross-cycle prediction records. |
 | `prediction_award` | `id UUID PK`, unique `prediction_id` FK, points CHECK in `(0,3,10)`, actual bucket, settled time. One durable award per prediction; this is the leaderboard points ledger. |
-| `chat_message` | `id UUID PK`, match/user FKs, text length constraint, moderation status/provider metadata, created time. Persist only accepted messages; avoid storing sensitive moderation content unnecessarily. |
+| `chat_message` | `id UUID PK DEFAULT gen_random_uuid()`, `match_id`, `cycle_id`, `user_id`, match-local `chat_seq`, text (maximum 1000 DB characters, 500 enforced by service), moderation status/provider and timestamp. UNIQUE `(match_id,chat_seq)`. Persist accepted messages only. |
+| `chat_match_cursor` | `match_id VARCHAR(80) FK/PK`, `last_seq`, and `last_published_seq`; one row lock serializes chat sequence allocation and publication progress per match. |
 | `ai_commentary` | delivery composite FK, status, text, provider/model, timestamps/error code; PK `(match_id, seq)` so one result slot per delivery. |
 | `simulator_lease` | match PK/FK, owner UUID, generation bigint, lease expiry, cycle marker. Updates use compare-and-set/fencing. |
 
@@ -38,10 +39,12 @@ erDiagram
 - `event_outbox(published_at, id)` partial index where unpublished, for relay polling.
 - `prediction(cycle_id, innings_id, target_over)` for settlement; V3 adds a partial `(innings_id,target_over)` index for open predictions.
 - Existing prediction/award unique constraints support idempotent settlement and grouped leaderboard aggregation by match/user.
-- `chat_message(match_id, created_at DESC)` for recent chat; `(user_id, created_at DESC)` for rate-limit audit if persisted limiter is selected.
+- `chat_message(match_id, chat_seq DESC)` for exclusive REST history cursors and bounded chat replay; existing timestamp/user indexes remain available for audits and repeated-message checks.
 - `ai_commentary(status, created_at)` for pending jobs.
 
 KL-003 V1 already created `prediction` and `prediction_award`; KL-007 reuses them. V3 adds prediction lifecycle state and the partial open-prediction index. No duplicate prediction or points table was introduced. Match ID accepts `demo`; each cycle has a UUID identity and match-local cycle number. Delivery sequence is unique per match and `cricket_match.last_seq` is never reset between cycles.
+
+V1 already created `chat_message`, so KL-008 reuses that table. V4 backfills a deterministic per-match `chat_seq`, adds a database UUID default and creates `chat_match_cursor`; V1–V3 remain unchanged. The cursor row's `last_seq` is updated transactionally with each accepted row, while `last_published_seq` advances only after the after-commit dispatcher has queued ordered events locally. Both chat cursors are independent of `cricket_match.last_seq` and the ball outbox.
 
 Delivery coordinates use zero-based `over_number` and one-based physical `delivery_in_over`. Physical ordinal advances for every delivery, while `innings_state.legal_balls` advances only for legal deliveries. `total_runs` is constrained to batter runs plus supported extras. The scorecard can be reconstructed from ordered delivery rows; innings state is the transactionally maintained current aggregate.
 
@@ -50,6 +53,8 @@ Delivery coordinates use zero-based `over_number` and one-based physical `delive
 Scoring transaction locks match row, allocates sequence, inserts delivery, advances score/innings state, inserts outbox, commits. All changes roll back together. Outbox relay sends after commit and marks published; crash after send before mark can duplicate, so consumers deduplicate by sequence. Replay reads committed delivery rows ordered by sequence. Email normalization must be consistent with CITEXT or application canonicalization.
 
 Prediction locking races with first delivery: submit and scoring both lock the `cricket_match` row, then the submit path checks for a persisted row in the target innings/over. The winner of the PostgreSQL lock determines the order; an accepted prediction commits before scoring, while an already committed first delivery causes `409`. Settlement reads `sum(total_runs)` including extras and counts six legal deliveries for a normal over. A started partial final over settles at terminal innings state; predictions for later overs with no delivery become VOID. Award insert and state transition are transactional; the award uniqueness constraint prevents duplicate points. Leaderboards sum awards and order by points descending, earliest positive award time, then user UUID.
+
+Chat send serializes sequence allocation on `chat_match_cursor(match_id)`, inserts only accepted messages, then registers a Spring after-commit event. The dispatcher locks the same cursor row and publishes persisted messages in ascending `chat_seq`, so concurrent transaction callbacks cannot reorder the live stream. If a callback fails, the durable published cursor remains behind and a later callback drains the gap. A rollback removes both the message and sequence increment. The local rate limiter is intentionally not a distributed guarantee.
 
 ## Cricket rule assumptions needing confirmation
 

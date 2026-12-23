@@ -20,9 +20,11 @@ public class SecurityConfiguration {
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers(HttpMethod.GET, "/api/health").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/ws").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/ws", "/ws/chat").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/matches", "/api/matches/*", "/api/matches/*/balls").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/matches/*/chat").permitAll()
+                        .requestMatchers(HttpMethod.POST, "/api/matches/*/chat").hasAnyRole("FAN", "ADMIN")
                         .requestMatchers(HttpMethod.POST, "/api/matches/*/predictions").hasRole("FAN")
                         .requestMatchers(HttpMethod.GET, "/api/matches/*/predictions/me").hasRole("FAN")
                         .requestMatchers(HttpMethod.GET, "/api/matches/*/leaderboard", "/api/matches/*/leaderboard/me").hasAnyRole("FAN", "ADMIN")

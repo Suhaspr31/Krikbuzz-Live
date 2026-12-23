@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-006 adds ordered WebSocket fan-out and replay; KL-007 adds authenticated over-run bucket predictions, durable settlement and leaderboard reads. Chat and AI workflows remain future work.
+Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-006 adds ordered ball WebSocket fan-out and replay; KL-007 adds authenticated over-run bucket predictions and leaderboards; KL-008 adds authenticated fan chat, durable history and a separate chat WebSocket stream.
 
 ## Planned architecture
 
@@ -17,7 +17,7 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 
 ## Current status
 
-KL-001 documentation plus KL-002–KL-007 backend foundations. Health/auth, public match reads, demo scoring, delivery/outbox persistence, WebSocket catch-up/live delivery, and SRS M4 predictions/leaderboards are implemented. Chat and AI remain future work. Prediction submissions serialize with scoring on the PostgreSQL match row; awards are durable and idempotent. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
+KL-001 documentation plus KL-002–KL-008 backend foundations. Health/auth, public match reads, demo scoring, delivery/outbox persistence, separate ball/chat WebSocket streams, SRS M4 predictions/leaderboards, chat REST history, deterministic moderation and a per-user rolling limiter are implemented. Chat moderation is a free rules baseline, not semantic AI; SRS M5's AI moderation wording remains outstanding. PostgreSQL integration verification requires Docker. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
 
 ## Local prerequisites and constraints
 
@@ -95,7 +95,7 @@ npm run build
 
 ### Environment variables
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the REST allowlist. `WEBSOCKET_ALLOWED_ORIGINS` sets the WebSocket browser-origin allowlist and defaults to the CORS origins. `OUTBOX_DISPATCHER_ENABLED` defaults true; `OUTBOX_POLL_INTERVAL_MS` defaults to 100. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the REST allowlist. `WEBSOCKET_ALLOWED_ORIGINS` sets the WebSocket browser-origin allowlist and defaults to the CORS origins. `CHAT_BLOCKED_TERMS` configures comma-separated deterministic moderation terms; empty by default. `CHAT_MAX_LENGTH` defaults to 500 Unicode code points. Chat WebSocket sessions default to 100 and replay to 128 records; both have bounded configuration. `OUTBOX_DISPATCHER_ENABLED` defaults true; `OUTBOX_POLL_INTERVAL_MS` defaults to 100. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
 
 To provision a local admin, set `ADMIN_BOOTSTRAP_ENABLED=true`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in the backend process environment, then start the application. The bootstrap is disabled by default, never promotes an existing FAN account, and is idempotent for an existing ADMIN. Clear/disable the bootstrap variables after the admin account is created. There is no public role-change endpoint.
 
@@ -105,11 +105,11 @@ Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL i
 
 ## Known limitations
 
-The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime/prediction tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. Scoring covers a defined demo subset of cricket Laws. WebSocket fan-out is in-process and supports one application instance; multi-instance delivery needs a shared broker. Prediction realtime notifications are deferred; REST remains authoritative. Local Docker is the primary development setup; no public uptime is promised.
+The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime/prediction/chat tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. Scoring covers a defined demo subset of cricket Laws. Chat moderation is deterministic and cannot reliably identify nuanced abuse; rate limiting and live fan-out are single-instance only. Multi-instance chat needs a shared broker and distributed limiter. Prediction realtime notifications are deferred; REST remains authoritative. Local Docker is the primary development setup; no public uptime is promised.
 
 ## Next milestone
 
-KL-007: prediction locking, settlement, and leaderboard reads are implemented. Run the PostgreSQL-backed verification before acceptance. No Git commit is made automatically.
+KL-009: optional semantic AI moderation and related AI services. KL-008 database-backed verification is pending a Docker-enabled run. No Git commit is made automatically.
 
 ## Documentation
 

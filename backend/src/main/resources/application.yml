@@ -35,6 +35,11 @@ management:
 server:
   port: ${SERVER_PORT:8080}
 app:
+  chat:
+    blocked-terms: ${CHAT_BLOCKED_TERMS:}
+    max-length: ${CHAT_MAX_LENGTH:500}
+    max-sessions: ${CHAT_MAX_SESSIONS:100}
+    max-replay-messages: ${CHAT_MAX_REPLAY_MESSAGES:128}
   cors:
     allowed-origins: ${CORS_ALLOWED_ORIGINS:http://localhost:5173}
   websocket:

@@ -10,8 +10,11 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import com.krikbuzz.live.match.DemoSimulator;
+import com.krikbuzz.live.chat.ChatModerationService;
+import com.krikbuzz.live.chat.ChatService;
 import com.krikbuzz.live.realtime.MatchWebSocketHandler;
 import com.krikbuzz.live.realtime.OutboxDispatcher;
+import com.krikbuzz.live.realtime.ChatWebSocketHandler;
 import com.krikbuzz.live.realtime.RealtimeSessionRegistry;
 import com.krikbuzz.live.realtime.WebSocketTransportListener;
 import com.krikbuzz.live.realtime.WebSocketReplayService;
@@ -39,9 +42,17 @@ class KrikbuzzApplicationTest {
     @Autowired ApplicationContext context;
     @Autowired ServletContext servletContext;
     @Autowired WebSocketTransportListener webSocketTransportListener;
+    @Autowired ChatModerationService chatModerationService;
+    @Autowired ChatService chatService;
 
     @Test
     void contextLoads() { }
+
+    @Test
+    void mockServletContextWiresChatServices() {
+        assertThat(context.getBean(ChatModerationService.class)).isSameAs(chatModerationService);
+        assertThat(context.getBean(ChatService.class)).isSameAs(chatService);
+    }
 
     @Test
     void ordinaryIntegrationContextDoesNotStartDemoScheduler() {
@@ -57,6 +68,7 @@ class KrikbuzzApplicationTest {
         assertThat(context.getBean("realtimeSendExecutor")).isInstanceOf(ThreadPoolTaskExecutor.class);
         assertThat(context.getBean("realtimeReplayExecutor")).isInstanceOf(ThreadPoolTaskExecutor.class);
         assertThat(context.getBeansOfType(OutboxDispatcher.class)).isEmpty();
+        assertThat(context.getBean(ChatWebSocketHandler.class)).isNotNull();
     }
 
     @Test
