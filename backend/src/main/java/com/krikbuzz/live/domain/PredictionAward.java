@@ -14,4 +14,9 @@ public class PredictionAward {
     public PredictionAward(Prediction prediction, short points, PredictionBucket actualBucket) {
         this.prediction = prediction; this.points = points; this.actualBucket = actualBucket; this.settledAt = Instant.now();
     }
+    public UUID getId() { return id; }
+    public Prediction getPrediction() { return prediction; }
+    public short getPoints() { return points; }
+    public PredictionBucket getActualBucket() { return actualBucket; }
+    public Instant getSettledAt() { return settledAt; }
 }

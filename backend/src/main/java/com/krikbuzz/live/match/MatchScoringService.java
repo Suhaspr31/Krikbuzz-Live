@@ -3,6 +3,7 @@ package com.krikbuzz.live.match;
 import com.krikbuzz.live.domain.*;
 import com.krikbuzz.live.persistence.*;
 import com.krikbuzz.live.scoring.*;
+import com.krikbuzz.live.prediction.PredictionSettlementService;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
@@ -18,13 +19,15 @@ public class MatchScoringService {
     private final DeliveryPersistenceService persistence;
     private final CricketScoringEngine engine;
     private final SimulatorLeaseService leases;
+    private final PredictionSettlementService predictionSettlement;
 
     public MatchScoringService(CricketMatchRepository matches, MatchCycleRepository cycles, InningsStateRepository innings,
             MatchCyclePlayerRepository players, DeliveryRecordRepository deliveries,
             DemoMatchBootstrap bootstrap, DeliveryPersistenceService persistence,
-            CricketScoringEngine engine, SimulatorLeaseService leases) {
+            CricketScoringEngine engine, SimulatorLeaseService leases, PredictionSettlementService predictionSettlement) {
         this.matches=matches; this.cycles=cycles; this.innings=innings; this.players=players; this.deliveries=deliveries;
         this.bootstrap=bootstrap; this.persistence=persistence; this.engine=engine; this.leases=leases;
+        this.predictionSettlement=predictionSettlement;
     }
 
     @Transactional
@@ -83,7 +86,12 @@ public class MatchScoringService {
                 },
                 d -> { active.applyScore(result.state().runs(),result.state().wickets(),result.state().legalBalls(),result.state().strikerSlot(),result.state().nonStrikerSlot(),result.state().nextBatterSlot());
                     if (result.inningsComplete()) active.complete(); });
+        boolean overComplete = result.state().legalBalls() > before.legalBalls() && result.state().legalBalls() > 0 && result.state().legalBalls() % 6 == 0;
+        predictionSettlement.afterDelivery(active.getId(), over, overComplete, result.inningsComplete());
         if (result.inningsComplete() && active.getInningsNumber()==2) { activeCycle.complete(); activeMatch.setStatus(MatchStatus.COMPLETE); }
+        else if (result.inningsComplete() && active.getInningsNumber()==1) {
+            innings.save(new InningsState(activeCycle, (short)2, activeCycle.getMatch().getAwayTeam(), activeCycle.getMatch().getHomeTeam()));
+        }
         return Optional.of(new BallView(seq,matchId,activeCycle.getCycleNumber(),active.getInningsNumber(),over,physicalBall,
                 outcome.batterRuns(),outcome.wideRuns(),outcome.noBallRuns(),outcome.byeRuns(),outcome.legByeRuns(),outcome.totalRuns(),outcome.legal(),outcome.wicket(),
                 outcome.dismissal()==null?null:outcome.dismissal().name(),result.state().runs(),result.state().wickets(),result.state().legalBalls(),java.time.Instant.now()));

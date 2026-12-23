@@ -26,8 +26,8 @@ erDiagram
 | `innings_state` | `match_id FK`, innings number, batting team, runs, wickets, legal balls, status; PK `(match_id, innings_no)`; checks nonnegative and wickets within configured rules. |
 | `delivery` | `match_id FK`, `seq BIGINT`, innings, over number, legal-ball index nullable for illegal ball, batter/bowler IDs or labels, batter runs, extras breakdown, wicket flag/type, total runs, legal flag, created time; PK `(match_id, seq)`. Check nonnegative components and `total_runs` consistency. |
 | `event_outbox` | `id BIGSERIAL PK`, match/seq FK to delivery, event type/payload, created/published timestamps, attempts; UNIQUE `(match_id, seq, event_type)`. Payload can be reconstructed from delivery. |
-| `prediction` | `id UUID PK`, user/match FKs, innings/over, bucket enum-like check, created time; UNIQUE `(user_id, match_id, innings_no, over_no)`. |
-| `prediction_award` | prediction PK/FK UNIQUE, user/match FKs, points CHECK in (0,3,10), actual bucket, settled time. One settlement per prediction. |
+| `prediction` | `id UUID PK`, `user_id`, `match_id`, `cycle_id`, `innings_id`, zero-based `target_over`, bucket (`0-5`, `6-10`, `11+`), `created_at`, lifecycle `state` (`OPEN`, `SETTLED`, `VOID`); UNIQUE `(user_id, cycle_id, innings_id, target_over)`. Cycle/match and innings/cycle composite FKs prevent cross-cycle prediction records. |
+| `prediction_award` | `id UUID PK`, unique `prediction_id` FK, points CHECK in `(0,3,10)`, actual bucket, settled time. One durable award per prediction; this is the leaderboard points ledger. |
 | `chat_message` | `id UUID PK`, match/user FKs, text length constraint, moderation status/provider metadata, created time. Persist only accepted messages; avoid storing sensitive moderation content unnecessarily. |
 | `ai_commentary` | delivery composite FK, status, text, provider/model, timestamps/error code; PK `(match_id, seq)` so one result slot per delivery. |
 | `simulator_lease` | match PK/FK, owner UUID, generation bigint, lease expiry, cycle marker. Updates use compare-and-set/fencing. |
@@ -36,12 +36,12 @@ erDiagram
 
 - `delivery(match_id, seq)` primary key supports ordered replay; optionally `(match_id, innings_no, over_no, seq)` for over aggregation.
 - `event_outbox(published_at, id)` partial index where unpublished, for relay polling.
-- `prediction(match_id, innings_no, over_no)` for settlement; user lookup index `(user_id, created_at DESC)`.
-- `prediction_award(match_id, user_id)` and aggregate leaderboard index `(match_id, user_id)`.
+- `prediction(cycle_id, innings_id, target_over)` for settlement; V3 adds a partial `(innings_id,target_over)` index for open predictions.
+- Existing prediction/award unique constraints support idempotent settlement and grouped leaderboard aggregation by match/user.
 - `chat_message(match_id, created_at DESC)` for recent chat; `(user_id, created_at DESC)` for rate-limit audit if persisted limiter is selected.
 - `ai_commentary(status, created_at)` for pending jobs.
 
-KL-003 tables are `app_user`, `team`, `player`, `cricket_match`, `match_cycle`, `innings_state`, `match_cycle_player`, `delivery_record`, `match_event_outbox`, `prediction`, `prediction_award`, `chat_message`, and `ai_commentary`. Simulator lease is deferred until simulator work. Match ID accepts `demo`; each cycle has a UUID identity and match-local cycle number. Delivery sequence is unique per match and `cricket_match.last_seq` is never reset between cycles.
+KL-003 V1 already created `prediction` and `prediction_award`; KL-007 reuses them. V3 adds prediction lifecycle state and the partial open-prediction index. No duplicate prediction or points table was introduced. Match ID accepts `demo`; each cycle has a UUID identity and match-local cycle number. Delivery sequence is unique per match and `cricket_match.last_seq` is never reset between cycles.
 
 Delivery coordinates use zero-based `over_number` and one-based physical `delivery_in_over`. Physical ordinal advances for every delivery, while `innings_state.legal_balls` advances only for legal deliveries. `total_runs` is constrained to batter runs plus supported extras. The scorecard can be reconstructed from ordered delivery rows; innings state is the transactionally maintained current aggregate.
 
@@ -49,7 +49,7 @@ Delivery coordinates use zero-based `over_number` and one-based physical `delive
 
 Scoring transaction locks match row, allocates sequence, inserts delivery, advances score/innings state, inserts outbox, commits. All changes roll back together. Outbox relay sends after commit and marks published; crash after send before mark can duplicate, so consumers deduplicate by sequence. Replay reads committed delivery rows ordered by sequence. Email normalization must be consistent with CITEXT or application canonicalization.
 
-Prediction locking races with first delivery: both lock the relevant match/innings state, and server time is not used as sole authority. First persisted delivery makes the over locked. Settlement locks prediction/over, calculates exact bucket, inserts unique award, and commits. Leaderboard sums awards, with deterministic tie order (points desc, then user ID or agreed secondary metric). Chat rate limiting across replicas needs PostgreSQL-backed atomic window/token bucket or a single instance; in-memory limiter alone is not adequate for multi-instance deployment.
+Prediction locking races with first delivery: submit and scoring both lock the `cricket_match` row, then the submit path checks for a persisted row in the target innings/over. The winner of the PostgreSQL lock determines the order; an accepted prediction commits before scoring, while an already committed first delivery causes `409`. Settlement reads `sum(total_runs)` including extras and counts six legal deliveries for a normal over. A started partial final over settles at terminal innings state; predictions for later overs with no delivery become VOID. Award insert and state transition are transactional; the award uniqueness constraint prevents duplicate points. Leaderboards sum awards and order by points descending, earliest positive award time, then user UUID.
 
 ## Cricket rule assumptions needing confirmation
 

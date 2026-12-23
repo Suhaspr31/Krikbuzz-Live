@@ -1,6 +1,6 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-006 adds a native WebSocket endpoint with ordered outbox fan-out and gap-free replay from the durable delivery ledger. Prediction logic, chat workflows and AI are not implemented.
+Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-006 adds ordered WebSocket fan-out and replay; KL-007 adds authenticated over-run bucket predictions, durable settlement and leaderboard reads. Chat and AI workflows remain future work.
 
 ## Planned architecture
 
@@ -17,7 +17,7 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 
 ## Current status
 
-KL-001 documentation plus KL-002–KL-006 foundations. Health/auth, public match reads, demo scoring, durable delivery/outbox persistence, and WebSocket catch-up/live delivery are implemented. Predictions, chat and AI remain future work. WebSocket fan-out is single-instance; 50-client performance remains to be measured in a Docker-enabled local environment. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [architecture](docs/HLD.md), and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md).
+KL-001 documentation plus KL-002–KL-007 backend foundations. Health/auth, public match reads, demo scoring, delivery/outbox persistence, WebSocket catch-up/live delivery, and SRS M4 predictions/leaderboards are implemented. Chat and AI remain future work. Prediction submissions serialize with scoring on the PostgreSQL match row; awards are durable and idempotent. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
 
 ## Local prerequisites and constraints
 
@@ -63,6 +63,19 @@ ws.onmessage = event => console.log(JSON.parse(event.data));
 
 From the repository root, run the 50-spectator Node 22+ check with `node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 50 --seconds 10`. It reports sequence gaps, duplicates, reconnect coverage, and delivery-record timestamp latency estimates; it has not yet been run for a measured result.
 
+### Prediction API
+
+Create a FAN bearer token through `/api/auth/login`, then submit an immutable bucket prediction for an unopened over:
+
+```powershell
+$body = '{"cycle":1,"innings":1,"over":2,"bucket":"6-10"}'
+Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/matches/demo/predictions -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body
+Invoke-RestMethod -Uri http://localhost:8080/api/matches/demo/predictions/me -Headers @{ Authorization = "Bearer $token" }
+Invoke-RestMethod -Uri 'http://localhost:8080/api/matches/demo/leaderboard?page=0&size=50' -Headers @{ Authorization = "Bearer $token" }
+```
+
+Exact bucket earns 10 points, adjacent bucket 3, otherwise 0. A target over closes on the first committed delivery. See [API_CONTRACT.md](docs/API_CONTRACT.md) for partial-innings settlement and ranking semantics.
+
 ### Checks
 
 ```powershell
@@ -92,11 +105,11 @@ Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL i
 
 ## Known limitations
 
-The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. No rate limiting or account lockout is included yet. Scoring covers a defined demo subset of cricket Laws. WebSocket fan-out is in-process and supports one application instance; multi-instance delivery needs a shared broker. Load-test latency has not been measured. Predictions, chat, AI, and full frontend remain future work. Local Docker is the primary development setup; no public uptime is promised.
+The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime/prediction tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. Scoring covers a defined demo subset of cricket Laws. WebSocket fan-out is in-process and supports one application instance; multi-instance delivery needs a shared broker. Prediction realtime notifications are deferred; REST remains authoritative. Local Docker is the primary development setup; no public uptime is promised.
 
 ## Next milestone
 
-KL-007: implement prediction locking, settlement, and leaderboard reads. No Git commit is made automatically.
+KL-007: prediction locking, settlement, and leaderboard reads are implemented. Run the PostgreSQL-backed verification before acceptance. No Git commit is made automatically.
 
 ## Documentation
 

@@ -12,8 +12,10 @@ All endpoints below are required names and remain unchanged. Base path `/api`; J
 | `GET /api/matches` | public, read-only | `200 [{id,status,homeTeam,awayTeam,cycle,innings,runs,wickets,overs,balls,runRate,striker,nonStriker}]`; empty array valid. |
 | `GET /api/matches/{id}` | public, read-only | One match summary with the same fields as the list. `404` unknown match. |
 | `GET /api/matches/{id}/balls?since={seq}&limit={n}` | public, read-only | `200 {balls:[BallEvent...],nextSince,hasMore}` strictly increasing `seq > since`; defaults are since 0 and limit 250; limit is 1–1000. `404` unknown match. |
-| `POST /api/matches/{id}/predictions` | fan | Body `{innings,over,bucket}` where bucket is exactly `0-5`, `6-10`, or `11+`. `201 {id,innings,over,bucket,createdAt}`. `409` duplicate or locked over. |
-| `GET /api/matches/{id}/leaderboard` | fan/admin | `200 {entries:[{rank,userId,name,points}]}` deterministic order. |
+| `POST /api/matches/{id}/predictions` | FAN | Body `{cycle?,innings,over,bucket}`. `cycle` is optional for compatibility and, if present, must match the current cycle. `bucket` is exactly `0-5`, `6-10`, or `11+`. `201 {id,matchId,cycle,innings,over,bucket,createdAt,state,points,actualBucket}`; new predictions have `state:"OPEN"` and null points/result. `409` duplicate, stale cycle, wrong/currently completed innings, or target over already started. |
+| `GET /api/matches/{id}/predictions/me` | FAN | `200` array of only the caller's predictions, including cycle, state, actual bucket and points after settlement. |
+| `GET /api/matches/{id}/leaderboard?page=0&size=50` | FAN/ADMIN | `200 {matchId,page,size,totalEntries,entries:[{rank,userId,name,points,predictionCount,settledCount,correctPredictions,accuracyPercent}]}`; page size is 1–100. |
+| `GET /api/matches/{id}/leaderboard/me` | FAN/ADMIN | Caller-only rank and totals; rank and accuracy are null before the caller has a ranked prediction. |
 | `POST /api/matches/{id}/chat` | fan | Body `{text}`. `201 {id,userId,name,text,createdAt}` accepted; `422` abusive/uncertain moderation rejection; `429` over five messages in rolling 10 seconds. |
 | `POST /api/matches/{id}/ask` | fan | Body `{question}`. `200 {answer}`; unsupported facts receive a clear refusal, not invented figures. `503` if no usable answer service. |
 | `POST /api/matches/{id}/simulate` | admin | Performs one deterministic demo delivery and returns the persisted ball event (`200`). `401` anonymous, `403` non-admin, `404` unknown match. |
@@ -37,6 +39,16 @@ Login request is `{"email":"fan@example.com","password":"StrongPassword123!"}`. 
 Ball event: `{seq,matchId,cycle,innings,over,ball,batterRuns,wideRuns,noBallRuns,byeRuns,legByeRuns,totalRuns,legal,wicket,dismissal,inningsRuns,wickets,legalBalls}`. `seq` is increasing per match; score fields are post-delivery snapshots. Overs are zero-based and `ball` is the physical delivery ordinal within the over, including illegal deliveries.
 
 KL-005 supports a two-innings, 20-over demo cycle. Wide and no-ball each add their configured penalty (one in generated demo events) and do not advance legal balls. Byes and leg-byes count as team runs and rotate strike on odd runs. Strike changes at the end of each six legal balls. Supported dismissals are bowled, caught, LBW, run out, stumped, and hit wicket; wide dismissal supports run out/stumping, no-ball supports run out. The automated demo simulator uses deterministic generated outcomes and a database lease, configured by `DEMO_SIMULATOR_ENABLED` and `DEMO_SIMULATOR_INTERVAL_MS` (100–3000 ms, default 1500). It seeds the public `demo` match. This foundation does not implement player batting/bowling statistics or adjudicate all Laws of Cricket edge cases.
+
+### Prediction rules
+
+The implemented policy follows SRS M4: predict the total team runs in one target over as `0-5`, `6-10`, or `11+`. Exact bucket earns 10 points, an adjacent bucket earns 3, and a non-adjacent wrong bucket earns 0; points never go negative. The delivery ledger's `total_runs` is authoritative and includes batter runs and all persisted extras, including wides and no-balls. Six legal deliveries complete a normal over; illegal deliveries do not count toward those six.
+
+Submissions are immutable. The authenticated FAN identity comes from the JWT subject; client-supplied identity is ignored. The server resolves the current cycle and innings. Submission and scoring both take a PostgreSQL write lock on the match row. After acquiring it, submission checks the cycle/innings and committed delivery ledger. If submission wins the lock first, it commits before scoring; if scoring wins first, a committed delivery in the target over makes submission conflict with `409`. A unique database constraint remains the final duplicate guard.
+
+Prediction state is `OPEN`, `SETTLED`, or `VOID`. A normally completed over settles after six legal deliveries. If an innings ends early, a started partial final over settles using runs recorded so far; open predictions for later overs that never began become `VOID` and receive no award. Settlement inserts one durable `prediction_award` and changes state in the same transaction as scoring. A startup reconciliation scans open predictions and completes ledger-determinable settlements; the unique award constraint prevents double points.
+
+Leaderboard points are sums from `prediction_award`. Accuracy means exact bucket matches divided by settled predictions; adjacent 3-point results are not counted as exact. Stable ranking is points descending, earliest positive-point award time ascending (nulls last), then UUID ascending. Leaderboard endpoints require FAN or ADMIN authentication; private prediction reads return only the JWT subject's records. Prediction and leaderboard notifications are deferred because public ball sequence ordering does not currently support unrelated event types; REST remains authoritative.
 
 ## WebSocket
 

@@ -44,6 +44,17 @@ No authentication workflow, scoring engine, prediction scoring, chat moderation,
 | M3 security/resource bounds | handshake validation, exact origin allowlist, no URL credentials, inbound policy close, bounded queues/executors/session cap | Handshake contract tests added; database/server integration must be run. |
 | 50 spectators / p95 target | `tools/websocket-load-test.mjs` | Reproducible 50-client tool added. No execution or latency claim recorded yet. |
 
+## KL-007 prediction evidence
+
+| Requirement | Artifact | Verification status |
+|---|---|---|
+| M4 bucket prediction and SRS points | `PredictionBucket`, `PredictionService`, `PredictionController` | SRS policy implemented: exact 10, adjacent 3, other 0. PostgreSQL/MockMvc cases added; run status is in the completion report. |
+| Close before first delivery | shared `CricketMatchRepository.findByIdForUpdate` lock in submit and scoring; delivery-ledger existence check | Submit-vs-first-ball PostgreSQL race test added. |
+| Exact persisted scoring, partial innings and void overs | `PredictionSettlementService` using `delivery_record.total_runs` and legal-delivery count | Extras, illegal-ball boundary, early innings, and never-started overs integration cases added. |
+| Idempotent durable points and recovery | V3 prediction state; existing unique `prediction_award`; startup reconciliation | retry, concurrent settlement, rollback, and restart reconciliation cases added. |
+| Private predictions and deterministic leaderboard | `/predictions/me`, paged `/leaderboard`, `/leaderboard/me`; JWT subject authorization | ownership, role, pagination, accuracy, and tie-order integration cases added. |
+| Realtime prediction notifications | existing KL-006 ball contract | Deferred: REST remains authoritative to preserve strictly increasing delivery event sequence and avoid exposing private prediction data. |
+
 | Requirement | Planned components | Verification |
 |---|---|---|
 | M1 auth and roles | identity module, JWT filter/service, security policies | unit password/token tests; integration signup/login; contract 401/403; admin endpoint role tests |

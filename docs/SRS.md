@@ -23,6 +23,10 @@ Fans follow a match, chat, ask questions, predict an upcoming over, and view sta
 | M7 | Frontend is responsive, mobile-first, keyboard-operable and accessible, with loading, empty and error states. |
 | M8 | `demo` continuously simulates at least one ball every three seconds and loops automatically. A single active simulator per match is enforced. |
 
+### M4 implementation policy
+
+KL-007 implements M4 with the original run-bucket contract: `0-5`, `6-10`, and `11+`; exact earns 10, adjacent earns 3, and other predictions earn 0. Submission closes at the first committed delivery in the target over. Persisted `delivery_record.total_runs` (including extras) determines the actual bucket, and six legal balls—not six delivery rows—complete a normal over. A started partial final over settles if an innings ends early; future overs that never began are VOID with no award.
+
 ## 4. Quality attributes / acceptance targets
 
 - **Ordering/durability:** sequence allocation and delivery insert commit atomically; only committed rows are published. Replay/live handoff has no missing or duplicate sequence in concurrency tests.
