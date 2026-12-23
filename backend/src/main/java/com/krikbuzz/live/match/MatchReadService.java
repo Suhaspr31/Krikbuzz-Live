@@ -9,6 +9,7 @@ import org.springframework.transaction.annotation.Transactional;
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.util.*;
+import java.time.Instant;
 
 @Service
 public class MatchReadService {
@@ -42,13 +43,27 @@ public class MatchReadService {
     }
     @Transactional(readOnly=true)
     public BallPage balls(String id,long since,int limit) {
+        return ballsThrough(id, since, Long.MAX_VALUE, limit);
+    }
+    @Transactional(readOnly=true)
+    public BallPage ballsThrough(String id,long since,long through,int limit) {
         if(!matches.existsById(id)) throw new MatchScoringService.MatchNotFoundException(id);
-        var rows=jdbc.query("select * from (select d.seq,c.cycle_number,i.innings_number,d.over_number,d.delivery_in_over,d.batter_runs,d.wide_runs,d.no_ball_runs,d.bye_runs,d.leg_bye_runs,d.total_runs,d.legal_delivery,d.wicket,d.dismissal_type, " +
+        var rows=jdbc.query("select * from (select d.seq,c.cycle_number,i.innings_number,d.over_number,d.delivery_in_over,d.batter_runs,d.wide_runs,d.no_ball_runs,d.bye_runs,d.leg_bye_runs,d.total_runs,d.legal_delivery,d.wicket,d.dismissal_type,d.created_at, " +
                 "sum(d.total_runs) over(partition by d.innings_id order by d.seq) score_runs, sum(case when d.wicket then 1 else 0 end) over(partition by d.innings_id order by d.seq) score_wickets, sum(case when d.legal_delivery then 1 else 0 end) over(partition by d.innings_id order by d.seq) score_legal " +
-                "from delivery_record d join match_cycle c on c.id=d.cycle_id join innings_state i on i.id=d.innings_id where d.match_id=?) history where seq>? order by seq limit ?",
-                (rs,n)->new MatchScoringService.BallView(rs.getLong("seq"),id,rs.getInt("cycle_number"),rs.getShort("innings_number"),rs.getInt("over_number"),rs.getShort("delivery_in_over"),rs.getShort("batter_runs"),rs.getShort("wide_runs"),rs.getShort("no_ball_runs"),rs.getShort("bye_runs"),rs.getShort("leg_bye_runs"),rs.getShort("total_runs"),rs.getBoolean("legal_delivery"),rs.getBoolean("wicket"),rs.getString("dismissal_type"),rs.getInt("score_runs"),rs.getShort("score_wickets"),rs.getInt("score_legal")),id,since,limit+1);
+                "from delivery_record d join match_cycle c on c.id=d.cycle_id join innings_state i on i.id=d.innings_id where d.match_id=?) history where seq>? and seq<=? order by seq limit ?",
+                (rs,n)->new MatchScoringService.BallView(rs.getLong("seq"),id,rs.getInt("cycle_number"),rs.getShort("innings_number"),rs.getInt("over_number"),rs.getShort("delivery_in_over"),rs.getShort("batter_runs"),rs.getShort("wide_runs"),rs.getShort("no_ball_runs"),rs.getShort("bye_runs"),rs.getShort("leg_bye_runs"),rs.getShort("total_runs"),rs.getBoolean("legal_delivery"),rs.getBoolean("wicket"),rs.getString("dismissal_type"),rs.getInt("score_runs"),rs.getShort("score_wickets"),rs.getInt("score_legal"),rs.getTimestamp("created_at").toInstant()),id,since,through,limit+1);
         boolean more=rows.size()>limit; if(more) rows=rows.subList(0,limit);
         return new BallPage(rows,rows.isEmpty()?since:rows.get(rows.size()-1).seq(),more);
+    }
+    @Transactional(readOnly=true)
+    public long latestSequence(String id) {
+        if(!matches.existsById(id)) throw new MatchScoringService.MatchNotFoundException(id);
+        return jdbc.queryForObject("select coalesce(max(seq),0) from delivery_record where match_id=?",Long.class,id);
+    }
+    @Transactional(readOnly=true)
+    public MatchScoringService.BallView ball(String id,long seq) {
+        var page=ballsThrough(id,seq-1,seq,1);
+        return page.balls().stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Committed delivery not found: "+id+"/"+seq));
     }
     public record MatchSummary(String id,String status,String homeTeam,String awayTeam,int cycle,int innings,int runs,short wickets,int overs,int balls,BigDecimal runRate,String striker,String nonStriker) { }
     public record BallPage(List<MatchScoringService.BallView> balls,long nextSince,boolean hasMore) { }

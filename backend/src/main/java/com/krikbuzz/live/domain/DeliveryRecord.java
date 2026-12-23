@@ -48,6 +48,7 @@ public class DeliveryRecord {
         this.striker = striker; this.nonStriker = nonStriker; this.bowler = bowler;
     }
     public UUID getId() { return id; }
+    public Instant getCreatedAt() { return createdAt; }
     public String matchId() { return match.getId(); }
     public long sequence() { return seq; }
     public void applyToInnings(InningsState managedInnings) { managedInnings.applyDelivery(totalRuns, legalDelivery, wicket); }

@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to planned components and verification. KL-004 implements authentication and role authorization. Scoring rules, prediction logic, WebSocket delivery, chat, simulator and AI remain unimplemented.
+This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded WebSocket event delivery. Prediction logic, chat and AI remain unimplemented.
 
 ## KL-002 completion evidence
 
@@ -34,6 +34,15 @@ No authentication workflow, scoring engine, prediction scoring, chat moderation,
 | JWT/security | Nimbus Resource Server, HS256 key from required environment variable, issuer/audience/time validation, stateless chain | Compiles; database-backed integration tests await Docker. |
 | Roles | Signup creates FAN only; current authority loaded from DB; simulate matcher requires ADMIN; optional bootstrap | Tests added; skipped without Docker. |
 | Health | Exact public health contract and protected-path `401` | 2 tests passed in `mvnw clean verify`. |
+
+## KL-006 realtime evidence
+
+| Requirement | Artifact | Verification status |
+|---|---|---|
+| M3 ordered catch-up/live events | `MatchWebSocketHandler`, `WebSocketReplayService`, `RealtimeClient`, delivery-ledger bounded replay | Unit merge/gap/slow-client tests and PostgreSQL embedded-server test added; run results must be recorded from Docker-enabled `clean verify`. |
+| M3 committed outbox fan-out | `OutboxDispatcher`, `OutboxDispatchService`, full ball payload in transactional outbox | Rollback, fan-out, and outbox-recovery integration checks added; database verification depends on Docker. |
+| M3 security/resource bounds | handshake validation, exact origin allowlist, no URL credentials, inbound policy close, bounded queues/executors/session cap | Handshake contract tests added; database/server integration must be run. |
+| 50 spectators / p95 target | `tools/websocket-load-test.mjs` | Reproducible 50-client tool added. No execution or latency claim recorded yet. |
 
 | Requirement | Planned components | Verification |
 |---|---|---|

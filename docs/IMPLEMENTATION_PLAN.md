@@ -8,7 +8,7 @@ Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days f
 | KL-003 | Establish migration framework, initial schema, common errors/config/logging, repository integration test setup. | KL-002 | Clean DB migration and rollback/constraint integration checks. |
 | KL-004 | Signup/login, password hashing, JWT and server role authorization. | KL-003 | Auth contract/security tests pass; admin role cannot be self-selected. |
 | KL-005 | Match read models, scoring rules, transactional sequence/delivery/outbox persistence, REST history, and leased demo simulator with innings/cycle progression. | KL-003 | Scoring unit matrix plus PostgreSQL REST/persistence tests; persisted score agrees with delivery ledger; one delivery per <=3 sec under local profile. |
-| KL-006 | Replay-safe WebSocket handoff using the committed outbox and REST history. | KL-005 | Crash recovery and handoff race tests with contiguous replay. |
+| KL-006 | Native WebSocket fan-out, ordered outbox polling, bounded client queues, and gap-free delivery-ledger replay/reconnect. | KL-005 | PostgreSQL handshake/replay/rollback/live tests, deterministic merge and slow-client tests, plus a reproducible 50-client profile; report measurements only after running it. |
 | KL-007 | Simulator hardening, restart/lease fencing and broader safe cycle/innings progression checks. | KL-005, KL-006 | Restart and single-owner tests; seq never resets. |
 | KL-008 | Prediction locking, settlement, idempotent points and leaderboard. | KL-005 | Race and settlement integration cases pass. |
 | KL-009 | Chat, rolling-window limiter and moderation adapter/fail-safe behavior. | KL-004, KL-003 | API 422/429 contract and provider outage tests. |

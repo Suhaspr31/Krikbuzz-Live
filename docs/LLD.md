@@ -1,12 +1,12 @@
 # Low-Level Design
 
-Java package root `com.krikbuzz.live`. KL-003 implements the persistence and domain foundation described below. Public feature controllers and business workflows remain future work.
+Java package root `com.krikbuzz.live`. KL-006 includes scoring, public match reads, authentication, and realtime delivery. Prediction, chat, and AI workflows remain future work.
 
 | Module | Important classes / responsibility |
 |---|---|
 | identity | `AuthController`, `AuthService`, `UserRepository`, `PasswordEncoder` integration, `JwtService`, `JwtAuthenticationFilter`, role policies. Signup uniqueness and password hashing. |
 | match | `MatchController`, `MatchQueryService`, `ScoringService`, `DeliveryRepository`, `MatchSequenceRepository`, `ScoreCalculator`, `Delivery`, `MatchState`. Scoring transaction owns sequence, delivery, score and outbox. |
-| realtime | `MatchWebSocketHandler` (or Spring messaging handler), `ReplayService`, `SessionSubscription`, `MatchEventRelay`, `OutboxPublisher`. Subscribe-buffer-replay-drain state machine; client event is `{type:"ball",seq,...}`. |
+| realtime | `MatchWebSocketHandler`, `MatchWebSocketHandshakeInterceptor`, `WebSocketReplayService`, `RealtimeSessionRegistry`, bounded `RealtimeClient`, `OutboxDispatcher`, `OutboxDispatchService`. Register-buffer-replay-drain state machine; event is `{type:"ball",matchId,seq,...}`. |
 | simulator | `DemoSimulator`, `SimulatorLeaseService`, `SimulationScript`, scheduled tick. Single lease, fenced generation and idempotent scoring command. |
 | predictions | `PredictionController`, `PredictionService`, `PredictionRepository`, `PredictionSettlementService`, `LeaderboardQueryService`. Unique user/innings/over; lock before first delivery; settlement transaction with unique award. |
 | chat | `ChatController`, `ChatService`, `ChatRateLimiter`, `ModerationPort`, provider adapter. Limit check and persistence; fail closed for uncertain moderation per defined policy; abusive content returns 422. |
@@ -17,7 +17,11 @@ Implemented entities include `AppUser`, `Team`, `Player`, `CricketMatch`, `Match
 
 KL-004 implements `AuthController`, `AuthService`, validated request/response records, `JwtTokenService`, `JwtConfiguration`, and `DatabaseRoleJwtConverter`. Resource Server/Nimbus validates HS256 signature, expiry, issuer, and audience. The JWT subject is a UUID; current authority is fetched from `AppUserRepository` on each protected request. Signup fixes role to FAN and catches both pre-check duplicates and unique-constraint races.
 
-`CricketMatchRepository.findByIdForUpdate` is the row-lock boundary. `MatchSequenceAllocator` offers a transactional allocation primitive. `DeliveryPersistenceService.persist` locks the match, allocates sequence, updates innings aggregates, and persists delivery plus JSONB outbox row in one transaction. It does not publish or implement cricket scoring calculations.
+`CricketMatchRepository.findByIdForUpdate` is the row-lock boundary. `MatchSequenceAllocator` offers a transactional allocation primitive. `DeliveryPersistenceService.persist` locks the match, allocates sequence, updates innings aggregates, and persists delivery plus JSONB outbox row in one transaction. `OutboxDispatchService` claims ordered bounded batches using `FOR UPDATE SKIP LOCKED`, enqueues to local bounded queues, and marks rows relayed in its transaction. Delivery rows—not the relay marker—are replay authority.
+
+The `/ws` handshake validates match ID, nonnegative exclusive cursor, existence, and explicit browser-origin allowlist. It rejects URL credentials and accepts no client messages. Each socket has 128-event replay/outgoing bounds, with a shared eight-thread sender pool, four-thread replay pool, and 100-session cap. Slow or gapped clients close with 1013 and reconnect from their last processed sequence. Send/replay failures use 1011/1012. Executors stop during context shutdown.
+
+Replay registers the connection before reading the committed high-water sequence. It reads persisted deliveries for `since < seq <= boundary` in 128-row pages, checks contiguity, then drains buffered events above the boundary. Overlap at or below the boundary is deduplicated. Outbox dispatch and the session registry are process-local; complete fan-out is supported for one application instance. Multi-instance deployment requires a shared broker.
 
 ## Transaction and concurrency rules
 

@@ -10,6 +10,15 @@ import org.testcontainers.containers.PostgreSQLContainer;
 import org.testcontainers.junit.jupiter.Container;
 import org.testcontainers.junit.jupiter.Testcontainers;
 import com.krikbuzz.live.match.DemoSimulator;
+import com.krikbuzz.live.realtime.MatchWebSocketHandler;
+import com.krikbuzz.live.realtime.OutboxDispatcher;
+import com.krikbuzz.live.realtime.RealtimeSessionRegistry;
+import com.krikbuzz.live.realtime.WebSocketTransportListener;
+import com.krikbuzz.live.realtime.WebSocketReplayService;
+import jakarta.servlet.ServletContext;
+import jakarta.servlet.ServletContextEvent;
+import jakarta.websocket.server.ServerContainer;
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker = true)
@@ -28,6 +37,8 @@ class KrikbuzzApplicationTest {
     }
 
     @Autowired ApplicationContext context;
+    @Autowired ServletContext servletContext;
+    @Autowired WebSocketTransportListener webSocketTransportListener;
 
     @Test
     void contextLoads() { }
@@ -35,5 +46,22 @@ class KrikbuzzApplicationTest {
     @Test
     void ordinaryIntegrationContextDoesNotStartDemoScheduler() {
         assertThat(context.getBeansOfType(DemoSimulator.class)).isEmpty();
+        assertThat(context.getBeansOfType(OutboxDispatcher.class)).isEmpty();
+    }
+
+    @Test
+    void ordinaryIntegrationContextWiresWebSocketWithoutStartingOutboxDispatcher() {
+        assertThat(context.getBeansOfType(MatchWebSocketHandler.class)).hasSize(1);
+        assertThat(context.getBeansOfType(WebSocketReplayService.class)).hasSize(1);
+        assertThat(context.getBeansOfType(RealtimeSessionRegistry.class)).hasSize(1);
+        assertThat(context.getBean("realtimeSendExecutor")).isInstanceOf(ThreadPoolTaskExecutor.class);
+        assertThat(context.getBean("realtimeReplayExecutor")).isInstanceOf(ThreadPoolTaskExecutor.class);
+        assertThat(context.getBeansOfType(OutboxDispatcher.class)).isEmpty();
+    }
+
+    @Test
+    void mockServletContextWithoutServerContainerStartsAndSkipsTransportConfiguration() {
+        assertThat(servletContext.getAttribute(ServerContainer.class.getName())).isNull();
+        webSocketTransportListener.contextInitialized(new ServletContextEvent(servletContext));
     }
 }

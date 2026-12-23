@@ -65,16 +65,28 @@ public class MatchScoringService {
         Player nonStriker = batting.get(before.nonStrikerSlot()).getPlayer();
         Player bowler = bowling.get((over+1)%11).getPlayer();
         Player dismissed = outcome.wicket() ? batting.get(outcome.dismissedPosition()==BatterPosition.STRIKER ? before.strikerSlot() : before.nonStrikerSlot()).getPlayer() : null;
-        long seq = persistence.persist(matchId,"delivery", n -> new DeliveryRecord(activeMatch,activeCycle,active,n,over,physicalBall,
+        long seq = persistence.persist(matchId,"ball", n -> new DeliveryRecord(activeMatch,activeCycle,active,n,over,physicalBall,
                 striker,nonStriker,bowler,outcome.batterRuns(),outcome.wideRuns(),outcome.noBallRuns(),outcome.byeRuns(),outcome.legByeRuns(),outcome.penaltyRuns(),
                 outcome.totalRuns(),outcome.legal(),outcome.wicket(),outcome.dismissal()==null?null:outcome.dismissal().name(),dismissed),
-                d -> Map.of("type","delivery","seq",d.sequence(),"matchId",matchId,"cycle",activeCycle.getCycleNumber(),"innings",active.getInningsNumber(),"totalRuns",d.getTotalRuns()),
+                d -> {
+                    Map<String,Object> event = new LinkedHashMap<>();
+                    event.put("type","ball"); event.put("matchId",matchId); event.put("seq",d.sequence());
+                    event.put("cycle",activeCycle.getCycleNumber()); event.put("innings",active.getInningsNumber());
+                    event.put("over",over); event.put("ball",physicalBall); event.put("batterRuns",d.getBatterRuns());
+                    event.put("wideRuns",d.getWideRuns()); event.put("noBallRuns",d.getNoBallRuns());
+                    event.put("byeRuns",d.getByeRuns()); event.put("legByeRuns",d.getLegByeRuns());
+                    event.put("totalRuns",d.getTotalRuns()); event.put("legal",d.legal()); event.put("wicket",d.hasWicket());
+                    event.put("dismissal",d.getDismissalType()); event.put("inningsRuns",result.state().runs());
+                    event.put("wickets",result.state().wickets()); event.put("legalBalls",result.state().legalBalls());
+                    event.put("createdAt",d.getCreatedAt().toString());
+                    return event;
+                },
                 d -> { active.applyScore(result.state().runs(),result.state().wickets(),result.state().legalBalls(),result.state().strikerSlot(),result.state().nonStrikerSlot(),result.state().nextBatterSlot());
                     if (result.inningsComplete()) active.complete(); });
         if (result.inningsComplete() && active.getInningsNumber()==2) { activeCycle.complete(); activeMatch.setStatus(MatchStatus.COMPLETE); }
         return Optional.of(new BallView(seq,matchId,activeCycle.getCycleNumber(),active.getInningsNumber(),over,physicalBall,
                 outcome.batterRuns(),outcome.wideRuns(),outcome.noBallRuns(),outcome.byeRuns(),outcome.legByeRuns(),outcome.totalRuns(),outcome.legal(),outcome.wicket(),
-                outcome.dismissal()==null?null:outcome.dismissal().name(),result.state().runs(),result.state().wickets(),result.state().legalBalls()));
+                outcome.dismissal()==null?null:outcome.dismissal().name(),result.state().runs(),result.state().wickets(),result.state().legalBalls(),java.time.Instant.now()));
     }
 
     private static final UUID INSTANCE_ID = UUID.randomUUID();
@@ -97,6 +109,6 @@ public class MatchScoringService {
     }
 
     public record BallView(long seq,String matchId,int cycle,int innings,int over,int ball,short batterRuns,short wideRuns,short noBallRuns,
-            short byeRuns,short legByeRuns,short totalRuns,boolean legal,boolean wicket,String dismissal,int inningsRuns,short wickets,int legalBalls) { }
+            short byeRuns,short legByeRuns,short totalRuns,boolean legal,boolean wicket,String dismissal,int inningsRuns,short wickets,int legalBalls,java.time.Instant createdAt) { }
     public static class MatchNotFoundException extends RuntimeException { public MatchNotFoundException(String id){super("Match not found: "+id);} }
 }

@@ -40,9 +40,26 @@ KL-005 supports a two-innings, 20-over demo cycle. Wide and no-ball each add the
 
 ## WebSocket
 
-Connect `wss://host/ws?matchId={id}&since={lastAppliedSeq}`. Match-ball subscriptions may be public. Privileged operations still require server-verified authentication. Never put JWTs in query parameters. Origin allowlist required. Server sends each delivery as the same `BallEvent` JSON with `type:"ball"` and strictly increasing `seq`.
+Native WebSocket endpoint: `ws://localhost:8080/ws?matchId=demo&since=0` (use `wss` behind TLS). `matchId` is required; `since` is an optional nonnegative integer and is exclusive. Future cursors, malformed cursors, unknown query parameters, and token-like query parameters are rejected. Unknown match returns HTTP 404; invalid parameters return HTTP 400; disallowed browser origin returns HTTP 403. No JWT is needed for public read-only match events, and URL credentials are never accepted.
 
-On reconnect, client supplies last fully applied sequence. Server replays all committed events with greater sequence, then transitions to live without gaps. Client ignores `seq <= lastAppliedSeq`, applies only next sequence; on a detected gap it pauses application and fetches REST history, or reconnects from last contiguous cursor. If replay buffer cannot be maintained, close with retryable policy code and let client retry. Heartbeat/ping, idle timeout, authorization failure and close codes are implementation details to define in KL-002. No chat WS contract is required by current scope.
+Each text frame is one UTF-8 JSON event: `{type:"ball",matchId,seq,cycle,innings,over,ball,batterRuns,wideRuns,noBallRuns,byeRuns,legByeRuns,totalRuns,legal,wicket,dismissal,inningsRuns,wickets,legalBalls,createdAt}`. `createdAt` is the persisted delivery row creation timestamp, which is written before commit; it is useful for a record-time-to-receipt estimate, not an exact transaction-commit timestamp. Fields match the REST ball DTO plus the event type and timestamp.
+
+On connection the server registers the client in a buffering state before reading the committed high-water sequence. It replays durable delivery rows from `since` through that boundary in bounded pages, then drains buffered live events above the boundary. Sequence checks deduplicate overlap and close on any missing sequence rather than silently skipping it. The client stores its last fully processed sequence and reconnects with that cursor; delivery is at least once at the socket boundary, so clients deduplicate by `(matchId,seq)`.
+
+Close codes: `1000` normal closure; `1008` unsupported inbound commands or policy violation; `1009` message-size violation; `1011` send/replay failure; `1012` service restart/replay worker unavailable; `1013` bounded queue/backlog overflow. For retryable closes, reconnect with the last processed cursor. The server accepts no client messages (chat is not part of this milestone). Text/binary input is limited to 4 KiB/1 KiB and the endpoint has a 120-second idle timeout. Browser origins come from `WEBSOCKET_ALLOWED_ORIGINS`, falling back to `CORS_ALLOWED_ORIGINS`; no wildcard default is used.
+
+The outbox poller reads committed unpublished rows in bounded, ordered batches, queues each event to bounded per-client buffers, and marks the row relayed only after local enqueue. If no spectators are connected, the outbox may be marked relayed because reconnect replay reads the durable delivery ledger, not the relay marker. A relay crash can cause duplicate enqueue; sequence deduplication makes this safe. The in-memory fan-out and poller are a **single-application-instance MVP**. Multiple application instances need a shared broker or equivalent fan-out before they can claim complete delivery to clients on every node.
+
+## Local realtime and load checks
+
+Start the backend with `DEMO_SIMULATOR_ENABLED=true` (default), `OUTBOX_DISPATCHER_ENABLED=true` (default), and an explicit `WEBSOCKET_ALLOWED_ORIGINS` list for browser deployments. From a second Windows PowerShell window, connect using a browser dev console:
+
+```javascript
+const ws = new WebSocket("ws://localhost:8080/ws?matchId=demo&since=0");
+ws.onmessage = event => console.log(JSON.parse(event.data));
+```
+
+Reconnect using the greatest sequence fully applied by the client, for example `/ws?matchId=demo&since=42`. For the Node 22+ 50-spectator test, run `node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 50 --seconds 10 --start latest` from the repository root. `latest` subscribes from the current REST cursor; use `--start historical` for explicit replay from sequence zero. It checks fan-out, gaps, duplicates, and reconnect replay with bounded waits and prints failure diagnostics. It reports p50/p95 delivery-row-created-at-to-client receipt estimates only from received events. Those estimates are not exact commit-to-client latency; run on the same local host and report the environment. No performance result is claimed until this tool is actually run.
 
 ## Security and validation
 
