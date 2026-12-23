@@ -44,6 +44,8 @@ $env:JWT_SECRET_BASE64 = [Convert]::ToBase64String([Security.Cryptography.Random
 ./mvnw.cmd spring-boot:run
 ```
 
+Copy the safe frontend sample to `frontend/.env` if you want to set a proxy target or API origin. Leave both Vite URLs blank for the Vite dev proxy.
+
 Start frontend in a third terminal:
 
 ```powershell
@@ -53,6 +55,10 @@ npm run dev
 ```
 
 Open `http://localhost:5173`. The frontend requests `GET http://localhost:8080/api/health`. The API base can be changed with `VITE_API_BASE_URL` (Vite environment variables must be available when starting/building the frontend).
+
+The KL-010 match centre includes the public scoreboard/ball stream, commentary, account dialog, prediction and leaderboard panels, fan chat and Ask the Match. JWTs are memory-only and cleared on logout or 401; after reload, sign in again. Leave `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` blank for the Vite proxy. See [frontend integration notes](docs/FRONTEND_INTEGRATION.md) for API and reconnect behavior.
+
+Frontend checks from `frontend`: `npm ci`, `npm run build`, `npm run lint`, and `npm run test -- --run`.
 
 ### WebSocket validation
 

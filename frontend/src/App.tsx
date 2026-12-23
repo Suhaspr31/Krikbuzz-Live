@@ -1,75 +1,91 @@
-import { useEffect, useState } from 'react'
-import { getHealth } from './api/health'
+import { useCallback, useEffect, useRef, useState, type FormEvent } from 'react'
+import { api, ApiError } from './api/client'
+import type { AuthResponse, MatchSummary } from './api/types'
+import MatchWorkspace, { type Panel } from './features/MatchWorkspace'
 
-type ConnectionState = 'checking' | 'online' | 'offline'
+type AuthMode = 'login' | 'signup'
 
 export default function App() {
-  const [state, setState] = useState<ConnectionState>('checking')
+  const [health, setHealth] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [matches, setMatches] = useState<MatchSummary[]>([])
+  const [matchesError, setMatchesError] = useState('')
+  const [matchId, setMatchId] = useState('demo')
+  const [panel, setPanel] = useState<Panel>('live')
+  const [session, setSession] = useState<AuthResponse | null>(null)
+  const [authOpen, setAuthOpen] = useState(false)
+  const [authMode, setAuthMode] = useState<AuthMode>('login')
 
   useEffect(() => {
-    const controller = new AbortController()
-    getHealth(controller.signal)
-      .then(() => setState('online'))
-      .catch(() => {
-        if (!controller.signal.aborted) setState('offline')
-      })
-    return () => controller.abort()
+    let active = true
+    api.health().then(() => { if (active) setHealth('online') }).catch(() => { if (active) setHealth('offline') })
+    api.matches().then((items) => {
+      if (!active) return
+      setMatches(items)
+      setMatchesError('')
+      if (items.length && !items.some((item) => item.id === matchId)) setMatchId(items.some((item) => item.id === 'demo') ? 'demo' : items[0].id)
+    }).catch((cause) => { if (active) setMatchesError(cause instanceof Error ? cause.message : 'Could not load matches.') })
+    return () => { active = false }
   }, [])
 
-  const label = state === 'checking' ? 'Connecting to API' : state === 'online' ? 'API connected' : 'Backend unavailable'
+  const expireSession = useCallback(() => setSession(null), [])
+  const closeAuth = useCallback(() => setAuthOpen(false), [])
+  const openAuth = (mode: AuthMode = 'login') => { setAuthMode(mode); setAuthOpen(true) }
+  const onAuthenticated = (result: AuthResponse) => { setSession(result); setAuthOpen(false) }
 
-  return (
-    <div className="min-h-screen bg-[#071a16] text-slate-100">
-      <header className="border-b border-white/10 bg-[#0b211c]">
-        <nav aria-label="Main navigation" className="mx-auto flex max-w-6xl items-center justify-between px-5 py-4 sm:px-8">
-          <a href="#home" className="flex items-center gap-3 font-bold tracking-tight text-white">
-            <span aria-hidden="true" className="grid size-9 place-items-center rounded-xl bg-lime-300 text-lg text-emerald-950">K</span>
-            <span className="text-lg">Krikbuzz <span className="text-lime-300">Live</span></span>
-          </a>
-          <div className="hidden gap-7 text-sm text-slate-300 sm:flex">
-            <a className="hover:text-white" href="#matches">Matches</a>
-            <a className="hover:text-white" href="#about">About</a>
-          </div>
-          <span role="status" aria-live="polite" className="inline-flex items-center gap-2 rounded-full border border-white/10 bg-white/5 px-3 py-1.5 text-xs text-slate-200">
-            <span aria-hidden="true" className={`size-2 rounded-full ${state === 'online' ? 'bg-lime-300' : state === 'offline' ? 'bg-rose-400' : 'animate-pulse bg-amber-300'}`} />
-            {label}
-          </span>
-        </nav>
-      </header>
+  return <div className="app-shell">
+    <header className="topbar"><a className="brand" href="#main" aria-label="Krikbuzz Live home"><span className="brand-mark" aria-hidden="true">K</span><span>KRIKBUZZ <b>LIVE</b></span></a>
+      <nav className="main-nav" aria-label="Match navigation">{([
+        ['live', 'Match centre'], ['predictions', 'Predictions'], ['leaderboard', 'Leaderboard'], ['chat', 'Fan chat'], ['ask', 'Ask'],
+      ] as [Panel, string][]).map(([value, title]) => <button key={value} aria-current={panel === value ? 'page' : undefined} className={panel === value ? 'active' : ''} onClick={() => setPanel(value)}>{title}</button>)}</nav>
+      <div className="account-area">{session ? <><span className="user-chip"><span className="user-avatar">{session.user.name.slice(0, 1).toUpperCase()}</span><span>{session.user.name}</span><small>{session.user.role}</small></span><button className="account-button" onClick={() => setSession(null)}>Sign out</button></> : <button className="account-button" onClick={() => openAuth()}>Sign in</button>}</div>
+    </header>
+    <main id="main" className="main-content">
+      <div className="page-heading"><div><p className="eyebrow">YOUR CRICKET, LIVE</p><h1>Matchday, <span>in motion.</span></h1><p>Live deliveries, fan predictions and match-grounded answers.</p></div><div className="match-picker"><label htmlFor="match-select">MATCH</label><select id="match-select" value={matchId} onChange={(event) => setMatchId(event.target.value)} disabled={!matches.length}>{matches.length ? matches.map((match) => <option value={match.id} key={match.id}>{match.homeTeam} v {match.awayTeam} · {match.id}</option>) : <option value="demo">Demo match</option>}</select></div></div>
+      <div className={`service-banner ${health}`} role="status"><span className="service-led" aria-hidden="true"/><span>{health === 'online' ? 'Match service connected' : health === 'checking' ? 'Connecting to match service…' : 'Match service unavailable'}</span>{matchesError && health === 'online' && <span className="banner-detail">{matchesError}</span>}</div>
+      {matches.length === 0 && health === 'online' ? <section className="empty-match panel"><p className="eyebrow">NO MATCHES FOUND</p><h2>The match list is empty.</h2><p>The demo simulator or a match needs to be available on the backend before a scoreboard can be shown.</p></section> : <MatchWorkspace key={matchId} matchId={matchId} session={session} onLogin={() => openAuth()} onSessionExpired={expireSession}/>}
+    </main>
+    <footer className="footer"><span>KRICKBUZZ LIVE</span><span>Scores come from the match service. Predictions use points only.</span><span>Built for the match.</span></footer>
+    {authOpen && <AuthDialog mode={authMode} setMode={setAuthMode} onClose={closeAuth} onAuthenticated={onAuthenticated}/>}
+  </div>
+}
 
-      <main id="home" className="mx-auto max-w-6xl px-5 py-12 sm:px-8 sm:py-20">
-        <section className="max-w-3xl">
-          <p className="mb-4 text-xs font-semibold uppercase tracking-[0.24em] text-lime-300">The match, in the moment</p>
-          <h1 className="text-4xl font-bold leading-tight tracking-tight text-white sm:text-6xl">Every ball brings the game closer.</h1>
-          <p className="mt-5 max-w-2xl text-base leading-7 text-slate-300 sm:text-lg">Follow live cricket, share the excitement, and see what comes next.</p>
-        </section>
-
-        <section id="matches" aria-labelledby="match-heading" className="mt-12 rounded-3xl border border-white/10 bg-[#102720] p-6 shadow-2xl shadow-black/10 sm:mt-16 sm:p-9">
-          <div className="flex flex-wrap items-start justify-between gap-4">
-            <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.2em] text-slate-400">Match centre</p>
-              <h2 id="match-heading" className="mt-2 text-2xl font-semibold text-white">Your live match space</h2>
-            </div>
-            <span className="rounded-full border border-white/10 px-3 py-1 text-xs text-slate-400">Coming soon</span>
-          </div>
-          <div className="mt-7 rounded-2xl border border-dashed border-white/15 bg-[#0b211c]/70 px-5 py-10 text-center sm:py-14">
-            {state === 'checking' ? (
-              <p className="text-slate-300" role="status">Checking the scoreboard connection…</p>
-            ) : state === 'offline' ? (
-              <div role="alert">
-                <p className="font-medium text-white">We can’t reach the match service right now.</p>
-                <p className="mt-2 text-sm text-slate-400">The match centre will appear here when the backend is available.</p>
-              </div>
-            ) : (
-              <div>
-                <p className="font-medium text-white">The scoreboard is ready for the next milestone.</p>
-                <p className="mt-2 text-sm text-slate-400">Live match data is not available yet.</p>
-              </div>
-            )}
-          </div>
-        </section>
-      </main>
-      <footer id="about" className="mx-auto max-w-6xl px-5 pb-8 text-xs text-slate-500 sm:px-8">Krikbuzz Live · Project foundation</footer>
-    </div>
-  )
+function AuthDialog({ mode, setMode, onClose, onAuthenticated }: { mode: AuthMode; setMode: (value: AuthMode) => void; onClose: () => void; onAuthenticated: (value: AuthResponse) => void }) {
+  const [name, setName] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+  const dialogRef = useRef<HTMLElement>(null)
+  useEffect(() => {
+    const previous = document.activeElement instanceof HTMLElement ? document.activeElement : null
+    const dialog = dialogRef.current
+    dialog?.querySelector<HTMLElement>('input,button')?.focus()
+    const keydown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') { onClose(); return }
+      if (event.key !== 'Tab' || !dialog) return
+      const focusable = [...dialog.querySelectorAll<HTMLElement>('button:not(:disabled),input:not(:disabled)')]
+      if (!focusable.length) return
+      const first = focusable[0], last = focusable[focusable.length - 1]
+      if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last.focus() }
+      else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first.focus() }
+    }
+    document.addEventListener('keydown', keydown)
+    return () => { document.removeEventListener('keydown', keydown); previous?.focus() }
+  }, [onClose])
+  const submit = async (event: FormEvent) => {
+    event.preventDefault()
+    setError(''); setBusy(true)
+    try {
+      const result = mode === 'login' ? await api.login(email, password) : await api.signup(email, password, name)
+      onAuthenticated(result)
+    } catch (cause) {
+      setError(cause instanceof ApiError ? cause.message : 'Could not complete sign in. Try again.')
+    } finally { setBusy(false) }
+  }
+  return <div className="modal-scrim" onMouseDown={(event) => { if (event.target === event.currentTarget) onClose() }}>
+    <section ref={dialogRef} className="auth-dialog" role="dialog" aria-modal="true" aria-labelledby="auth-title"><button className="close-button" aria-label="Close sign in" onClick={onClose}>×</button><p className="eyebrow">YOUR MATCHDAY ACCOUNT</p><h2 id="auth-title">{mode === 'login' ? 'Welcome back.' : 'Join the conversation.'}</h2><p className="muted">Your short-lived access token stays in memory for this session.</p>
+      <form onSubmit={(event) => void submit(event)}>{mode === 'signup' && <label>Name<input required autoComplete="name" maxLength={120} value={name} onChange={(event) => setName(event.target.value)}/></label>}<label>Email<input required type="email" autoComplete="email" maxLength={320} value={email} onChange={(event) => setEmail(event.target.value)}/></label><label>Password<input required type="password" autoComplete={mode === 'login' ? 'current-password' : 'new-password'} minLength={mode === 'signup' ? 12 : 1} maxLength={72} value={password} onChange={(event) => setPassword(event.target.value)}/>{mode === 'signup' && <small>Use at least 12 characters.</small>}</label>{error && <p className="inline-error" role="alert">{error}</p>}<button className="primary-button full-button" disabled={busy}>{busy ? 'Please wait…' : mode === 'login' ? 'Sign in' : 'Create FAN account'}</button></form>
+      <p className="auth-switch">{mode === 'login' ? 'New to Krikbuzz?' : 'Already have an account?'} <button onClick={() => { setMode(mode === 'login' ? 'signup' : 'login'); setError('') }}>{mode === 'login' ? 'Create an account' : 'Sign in'}</button></p>
+    </section>
+  </div>
 }

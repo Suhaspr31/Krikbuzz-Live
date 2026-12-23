@@ -39,7 +39,7 @@ public class MatchReadService {
         BigDecimal rate=i==null||i.getLegalBalls()==0?BigDecimal.ZERO:BigDecimal.valueOf(i.getRuns()*6.0/i.getLegalBalls()).setScale(2,RoundingMode.HALF_UP);
         return new MatchSummary(m.getId(),m.getStatus().name(),m.getHomeTeam().getName(),m.getAwayTeam().getName(),
                 cycle==null?0:cycle.getCycleNumber(),i==null?0:i.getInningsNumber(),i==null?0:i.getRuns(),i==null?0:i.getWickets(),
-                i==null?0:i.getLegalBalls()/6,i==null?0:i.getLegalBalls()%6,rate,striker,nonStriker);
+                i==null?0:i.getLegalBalls()/6,i==null?0:i.getLegalBalls()%6,rate,striker,nonStriker,m.getLastSeq());
     }
     @Transactional(readOnly=true)
     public BallPage balls(String id,long since,int limit) {
@@ -65,6 +65,6 @@ public class MatchReadService {
         var page=ballsThrough(id,seq-1,seq,1);
         return page.balls().stream().findFirst().orElseThrow(() -> new IllegalArgumentException("Committed delivery not found: "+id+"/"+seq));
     }
-    public record MatchSummary(String id,String status,String homeTeam,String awayTeam,int cycle,int innings,int runs,short wickets,int overs,int balls,BigDecimal runRate,String striker,String nonStriker) { }
+    public record MatchSummary(String id,String status,String homeTeam,String awayTeam,int cycle,int innings,int runs,short wickets,int overs,int balls,BigDecimal runRate,String striker,String nonStriker,long latestSeq) { }
     public record BallPage(List<MatchScoringService.BallView> balls,long nextSince,boolean hasMore) { }
 }

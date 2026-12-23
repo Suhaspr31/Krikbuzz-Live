@@ -34,6 +34,7 @@ class MatchScoringIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(1);
         mvc.perform(get("/api/matches/demo")).andExpect(status().isOk()).andExpect(jsonPath("$.id").value("demo"))
+                .andExpect(jsonPath("$.latestSeq").value(1))
                 .andExpect(jsonPath("$.balls").value(result.legal()?1:0));
         mvc.perform(get("/api/matches/demo/balls")).andExpect(status().isOk()).andExpect(jsonPath("$.balls.length()").value(1))
                 .andExpect(jsonPath("$.balls[0].seq").value(1));

@@ -12,8 +12,8 @@ Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days f
 | KL-007 | Immutable over-bucket predictions, atomic lock versus first delivery, durable settlement, points and leaderboard. | KL-004–KL-006 | SRS M4 contract, PostgreSQL race/idempotency/recovery tests and deterministic leaderboard verified. |
 | KL-008 | Match chat REST/history, deterministic moderation and rate limiting, dedicated replay-safe chat WebSocket. | KL-004, KL-003, KL-006 | PostgreSQL migration/cursor tests, auth/moderation/rate-limit coverage, rollback and reconnect tests; multi-instance delivery remains unsupported. |
 | KL-009 | Optional Spring AI provider integration, grounded Ask the Match, async persisted commentary and deterministic no-key fallback. Semantic AI moderation deferred. | KL-008 | Provider outage/fail-safe tests, budget and privacy review; no provider is required for baseline operation. |
-| KL-010 | Frontend integration for existing backend APIs. | KL-009 | UI contract, accessible loading/empty/error handling and generated/fallback provenance display. |
-| KL-011 | Mobile-first frontend match centre, auth, live history/reconnect, prediction, chat, leaderboard, ask and accessible states. | KL-004–010 contracts | Browser journeys, responsive and accessibility review. |
+| KL-010 | Complete React frontend and integrate existing match, auth, realtime, prediction, chat and AI APIs. | KL-004–KL-009 | Typecheck/build, frontend protocol tests, Docker-backed backend verification and browser smoke test. |
+| KL-011 | Deployment preparation and production hardening. | KL-002–010 | Browser journeys, responsive/accessibility review, operational and security review. |
 | KL-012 | End-to-end integration, 50-client latency/load profile, threat review, deployment candidate and demo rehearsal. | KL-002–011 | Recorded results, known limits, no unresolved critical defects. |
 
 ## Critical path and scope control

@@ -75,6 +75,15 @@ The initial foundation did not include auth, scoring, prediction, moderation, co
 | Delivery commentary | after-commit `DeliveryCommittedEvent`, bounded coordinator, V1 `ai_commentary` | fallback persistence and duplicate trigger covered by PostgreSQL integration test; recovery scan is implemented. |
 | M5 semantic moderation | not implemented | deterministic KL-008 moderation stays active; semantic moderation requirement is open. |
 
+## KL-010 frontend evidence
+
+| Requirement | Artifact | Verification status |
+|---|---|---|
+| Match centre and realtime | `MatchWorkspace`, `useBallFeed`, typed API client and `/ws` | build and protocol tests; live backend/browser verification pending because local backend/Docker is unavailable in this environment |
+| Auth and protected actions | in-memory JWT session, login/signup dialog, FAN/ADMIN-aware controls | request contracts align to backend; no token persistence or URL use |
+| Predictions, leaderboard, chat, AI | match tabs backed by prediction, leaderboard, chat, commentary and Ask APIs | real requests implemented; provider remains server-side; PostgreSQL-backed E2E requires local services |
+| Responsive/accessibility | custom responsive styles, keyboard controls, labels, reduced motion, selective live announcements | static build verified; 360/390/768/1024/1440 browser review remains outstanding |
+
 | Requirement | Planned components | Verification |
 |---|---|---|
 | M1 auth and roles | identity module, JWT filter/service, security policies | unit password/token tests; integration signup/login; contract 401/403; admin endpoint role tests |
