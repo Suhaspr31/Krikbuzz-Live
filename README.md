@@ -17,7 +17,11 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 
 ## Current status
 
-KL-001 documentation plus KL-002–KL-008 backend foundations. Health/auth, public match reads, demo scoring, delivery/outbox persistence, separate ball/chat WebSocket streams, SRS M4 predictions/leaderboards, chat REST history, deterministic moderation and a per-user rolling limiter are implemented. Chat moderation is a free rules baseline, not semantic AI; SRS M5's AI moderation wording remains outstanding. PostgreSQL integration verification requires Docker. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
+KL-001 documentation plus KL-002–KL-009 backend foundations. Health/auth, match reads, scoring, delivery/outbox persistence, separate ball/chat WebSocket streams, predictions/leaderboards, chat, grounded Ask and asynchronous commentary are implemented. Spring AI is the optional provider adapter; deterministic moderation remains active and semantic AI moderation is deferred. PostgreSQL integration verification requires Docker. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
+
+## KL-009 AI configuration
+
+The backend uses Spring AI 2.1.1, compatible with the selected Spring Boot 4.2.1 and Java 25 baseline. `AI_PROVIDER=none` is the default, so deterministic Ask answers and persisted fallback commentary need no API key. To enable the optional Google GenAI ChatClient, set `AI_PROVIDER=google-genai` and provide `GEMINI_API_KEY` in the server environment; optionally set `GEMINI_MODEL` (default `gemini-2.5-flash-lite`). Never put a production key in source control. Limits are configurable through `AI_ASK_RATE_PER_MINUTE`, `AI_MAX_CALLS_PER_HOUR`, `AI_COOLDOWN_SECONDS`, `AI_TIMEOUT_MS`, and `AI_QUEUE_CAPACITY`. Semantic AI moderation is not implemented; existing deterministic moderation remains active.
 
 ## Local prerequisites and constraints
 
@@ -106,10 +110,6 @@ Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL i
 ## Known limitations
 
 The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime/prediction/chat tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. Scoring covers a defined demo subset of cricket Laws. Chat moderation is deterministic and cannot reliably identify nuanced abuse; rate limiting and live fan-out are single-instance only. Multi-instance chat needs a shared broker and distributed limiter. Prediction realtime notifications are deferred; REST remains authoritative. Local Docker is the primary development setup; no public uptime is promised.
-
-## Next milestone
-
-KL-009: optional semantic AI moderation and related AI services. KL-008 database-backed verification is pending a Docker-enabled run. No Git commit is made automatically.
 
 ## Documentation
 

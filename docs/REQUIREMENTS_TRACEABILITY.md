@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded ball events; KL-007 implements prediction settlement; KL-008 implements chat with deterministic baseline moderation. AI moderation/commentary remain future work.
+This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded ball events; KL-007 implements prediction settlement; KL-008 implements chat with deterministic baseline moderation; KL-009 implements grounded Ask and asynchronous commentary through optional Spring AI integration. Semantic AI moderation remains deferred.
 
 ## KL-002 completion evidence
 
@@ -65,6 +65,15 @@ The initial foundation did not include auth, scoring, prediction, moderation, co
 | REST history | `/api/matches/{id}/chat?limit&before` | Exclusive cursor, deterministic order and cross-match tests added. |
 | Chat live and catch-up | V4 `chat_seq`, `chat_match_cursor`, `/ws/chat`, after-commit dispatcher | Embedded-server tests cover clients, rollback, reconnect, origin, cursor checks and concurrent sequence allocation; requires Docker. |
 | Keep ball protocol separate | dedicated chat handler and match-local cursor | Existing `/ws` protocol and tests remain unchanged; full Docker-enabled suite is required for confirmation. |
+
+## KL-009 AI evidence
+
+| Requirement | Artifact | Verification status |
+|---|---|---|
+| Provider integration | `AiProvider`, `SpringAiGoogleProvider`, Spring AI `ChatClient` | Optional Google GenAI adapter; no-key mode selected by default; automated provider calls are stubbed. |
+| Grounded Ask | `MatchContextBuilder`, `DeterministicMatchAnswers`, authenticated `/api/matches/{id}/ask` | deterministic score/over answers, unsupported fact fallback, numeric output checks and per-user limit covered by unit/integration tests. |
+| Delivery commentary | after-commit `DeliveryCommittedEvent`, bounded coordinator, V1 `ai_commentary` | fallback persistence and duplicate trigger covered by PostgreSQL integration test; recovery scan is implemented. |
+| M5 semantic moderation | not implemented | deterministic KL-008 moderation stays active; semantic moderation requirement is open. |
 
 | Requirement | Planned components | Verification |
 |---|---|---|

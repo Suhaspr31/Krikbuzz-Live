@@ -9,12 +9,18 @@ security:
     audience: krikbuzz-live-client
     ttl-seconds: 900
 spring:
+  ai:
+    model:
+      chat: none
   task:
     scheduling:
       shutdown:
         await-termination: true
         await-termination-period: 5s
 app:
+  ai:
+    provider: none
+    commentary-enabled: false
   realtime:
     dispatcher:
       enabled: false

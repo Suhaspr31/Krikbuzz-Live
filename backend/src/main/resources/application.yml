@@ -1,6 +1,18 @@
 spring:
   application:
     name: krikbuzz-backend
+  ai:
+    retry:
+      max-attempts: 1
+    model:
+      chat: ${AI_PROVIDER:none}
+    google:
+      genai:
+        api-key: ${GEMINI_API_KEY:}
+        chat:
+          model: ${GEMINI_MODEL:gemini-2.5-flash-lite}
+          temperature: 0.2
+          max-output-tokens: 160
   datasource:
     url: ${DATABASE_URL:jdbc:postgresql://localhost:5433/krikbuzz}
     username: ${DATABASE_USERNAME:krikbuzz}
@@ -35,6 +47,14 @@ management:
 server:
   port: ${SERVER_PORT:8080}
 app:
+  ai:
+    provider: ${AI_PROVIDER:none}
+    commentary-enabled: ${AI_COMMENTARY_ENABLED:true}
+    ask-rate-per-minute: ${AI_ASK_RATE_PER_MINUTE:10}
+    max-calls-per-hour: ${AI_MAX_CALLS_PER_HOUR:20}
+    cooldown-seconds: ${AI_COOLDOWN_SECONDS:300}
+    timeout-ms: ${AI_TIMEOUT_MS:5000}
+    queue-capacity: ${AI_QUEUE_CAPACITY:32}
   chat:
     blocked-terms: ${CHAT_BLOCKED_TERMS:}
     max-length: ${CHAT_MAX_LENGTH:500}

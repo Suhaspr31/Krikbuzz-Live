@@ -3,6 +3,7 @@ package com.krikbuzz.live;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.ApplicationContext;
+import org.springframework.beans.factory.ObjectProvider;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
@@ -25,7 +26,7 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker = true)
-@SpringBootTest
+@SpringBootTest(properties = {"app.ai.provider=none", "spring.ai.model.chat=none", "spring.ai.google.genai.api-key="})
 class KrikbuzzApplicationTest {
     @Container
     static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
@@ -44,9 +45,15 @@ class KrikbuzzApplicationTest {
     @Autowired WebSocketTransportListener webSocketTransportListener;
     @Autowired ChatModerationService chatModerationService;
     @Autowired ChatService chatService;
+    @Autowired ObjectProvider<com.krikbuzz.live.ai.AiProvider> aiProviders;
 
     @Test
     void contextLoads() { }
+
+    @Test
+    void noKeyAiConfigurationStartsWithoutCreatingProvider() {
+        assertThat(aiProviders.getIfAvailable()).isNull();
+    }
 
     @Test
     void mockServletContextWiresChatServices() {

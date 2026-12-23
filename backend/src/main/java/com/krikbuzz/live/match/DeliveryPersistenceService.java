@@ -7,6 +7,8 @@ import com.krikbuzz.live.persistence.CricketMatchRepository;
 import com.krikbuzz.live.persistence.DeliveryRecordRepository;
 import com.krikbuzz.live.persistence.InningsStateRepository;
 import com.krikbuzz.live.persistence.MatchEventOutboxRepository;
+import com.krikbuzz.live.ai.DeliveryCommittedEvent;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.function.Function;
@@ -21,9 +23,11 @@ public class DeliveryPersistenceService {
     private final DeliveryRecordRepository deliveries;
     private final InningsStateRepository innings;
     private final MatchEventOutboxRepository outbox;
+    private final ApplicationEventPublisher events;
     public DeliveryPersistenceService(CricketMatchRepository matches, DeliveryRecordRepository deliveries,
-                                      InningsStateRepository innings, MatchEventOutboxRepository outbox) {
-        this.matches = matches; this.deliveries = deliveries; this.innings = innings; this.outbox = outbox;
+                                      InningsStateRepository innings, MatchEventOutboxRepository outbox,
+                                      ApplicationEventPublisher events) {
+        this.matches = matches; this.deliveries = deliveries; this.innings = innings; this.outbox = outbox; this.events = events;
     }
 
     @Transactional
@@ -45,6 +49,7 @@ public class DeliveryPersistenceService {
         aggregateUpdate.accept(delivery);
         deliveries.saveAndFlush(delivery);
         outbox.saveAndFlush(new MatchEventOutbox(delivery, lockedMatch, seq, eventType, payloadFactory.apply(delivery)));
+        events.publishEvent(new DeliveryCommittedEvent(delivery.getId()));
         return seq;
     }
 }

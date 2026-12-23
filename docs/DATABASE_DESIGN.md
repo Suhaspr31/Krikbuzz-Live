@@ -30,7 +30,7 @@ erDiagram
 | `prediction_award` | `id UUID PK`, unique `prediction_id` FK, points CHECK in `(0,3,10)`, actual bucket, settled time. One durable award per prediction; this is the leaderboard points ledger. |
 | `chat_message` | `id UUID PK DEFAULT gen_random_uuid()`, `match_id`, `cycle_id`, `user_id`, match-local `chat_seq`, text (maximum 1000 DB characters, 500 enforced by service), moderation status/provider and timestamp. UNIQUE `(match_id,chat_seq)`. Persist accepted messages only. |
 | `chat_match_cursor` | `match_id VARCHAR(80) FK/PK`, `last_seq`, and `last_published_seq`; one row lock serializes chat sequence allocation and publication progress per match. |
-| `ai_commentary` | delivery composite FK, status, text, provider/model, timestamps/error code; PK `(match_id, seq)` so one result slot per delivery. |
+| `ai_commentary` | V1 delivery reference, status, text, provider/model, timestamps/error code; one result slot per source delivery (delivery ID primary key). PENDING rows are retried after restart. |
 | `simulator_lease` | match PK/FK, owner UUID, generation bigint, lease expiry, cycle marker. Updates use compare-and-set/fencing. |
 
 ## Indexes
@@ -61,6 +61,8 @@ Chat send serializes sequence allocation on `chat_match_cursor(match_id)`, inser
 Wides and no-balls add extras and do not increment legal-ball count; byes/leg-byes are legal deliveries absent another illegal condition. A wicket on a no-ball is restricted by wicket type; run-out can occur. Over number derives from `legal_balls / 6`, while display ball from remainder; illegal deliveries do not advance it. Total runs include batter runs plus extras exactly once. Document treatment of penalty runs, retired hurt, innings declarations, and over-ending boundaries before feature implementation. Sequence remains monotonic across innings and simulated cycles.
 
 KL-002 selects simplified T20 rules with strike rotation, legal/illegal delivery handling, wides, no-balls, wickets and extras. Prediction buckets count total team runs in the over, including extras. Detailed uncommon cases remain a KL-003+ rules decision.
+
+KL-009 reuses the existing V1 `ai_commentary` table; no V5 migration is required. Commentary is linked to the committed source delivery, uses PENDING then READY, and stores AI/FALLBACK provenance plus a safe error code. A unique delivery key makes retries idempotent. Recovery and queue limits are per application instance, so multiple instances may race to compute the same pending row; the conditional PENDING-to-READY update prevents overwrite, but provider calls can be duplicated across instances.
 
 ## Implemented transaction foundation
 
