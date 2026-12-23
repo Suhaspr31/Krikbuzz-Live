@@ -51,6 +51,7 @@ class AuthIntegrationTest {
     @Autowired PasswordEncoder passwordEncoder;
     @Autowired JwtDecoder jwtDecoder;
     @Autowired JwtEncoder jwtEncoder;
+    @Autowired JdbcTemplate jdbc;
 
     @Test void signupCreatesHashedFanAndReturnsExpectedContract() throws Exception {
         String email = email();
@@ -63,8 +64,12 @@ class AuthIntegrationTest {
         String bearer = com.jayway.jsonpath.JsonPath.read(token, "$.token");
         var jwt = jwtDecoder.decode(bearer);
         assertThat(jwt.getSubject()).isNotBlank();
+        assertThat(jwt.getClaimAsString("iss")).isEqualTo("krikbuzz-live");
         assertThat(jwt.getAudience()).contains("krikbuzz-live-client");
+        assertThat(jwt.getExpiresAt().getEpochSecond() - jwt.getIssuedAt().getEpochSecond()).isEqualTo(900);
         AppUser saved = users.findByEmailNormalized(email.toLowerCase()).orElseThrow();
+        assertThat(jwt.getSubject()).isEqualTo(saved.getId().toString());
+        assertThat(jwt.getClaimAsString("role")).isEqualTo(UserRole.FAN.name());
         assertThat(saved.getRole()).isEqualTo(UserRole.FAN);
         assertThat(saved.getPasswordHash()).isNotEqualTo("StrongPassword123!");
         assertThat(passwordEncoder.matches("StrongPassword123!", saved.getPasswordHash())).isTrue();
@@ -95,14 +100,21 @@ class AuthIntegrationTest {
         String tampered = String.join(".", parts);
         mvc.perform(post("/api/protected-test").header("Authorization", "Bearer " + tampered)).andExpect(status().isUnauthorized());
     }
-    @Test void fanCannotSimulateWhileDatabaseAdminPassesAuthorization() throws Exception {
+    @Test void anonymousAndFanAreBlockedWhileAdminSimulationPersistsDeliveryAndOutbox() throws Exception {
+        mvc.perform(post("/api/matches/demo/simulate")).andExpect(status().isUnauthorized());
         String fanEmail = email();
         String fanToken = tokenFromSignup(fanEmail);
         mvc.perform(post("/api/matches/demo/simulate").header("Authorization", "Bearer " + fanToken)).andExpect(status().isForbidden());
         AppUser admin = users.saveAndFlush(new AppUser(email(), passwordEncoder.encode("StrongPassword123!"), "Test Admin", UserRole.ADMIN));
         String adminToken = token(admin);
-        // No simulator route exists in KL-004; reaching 404 proves the ADMIN request passed authorization.
-        mvc.perform(post("/api/matches/demo/simulate").header("Authorization", "Bearer " + adminToken)).andExpect(status().isNotFound());
+        var response = mvc.perform(post("/api/matches/demo/simulate").header("Authorization", "Bearer " + adminToken))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.matchId").value("demo"))
+                .andExpect(jsonPath("$.seq").isNumber()).andReturn().getResponse().getContentAsString();
+        Number sequence = com.jayway.jsonpath.JsonPath.read(response, "$.seq");
+        long seq = sequence.longValue();
+        assertThat(seq).isPositive();
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo' and seq=?", Integer.class, seq)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo' and seq=?", Integer.class, seq)).isEqualTo(1);
     }
     @Test void healthRemainsPublicAndOtherProtectedCallsRequireBearerToken() throws Exception {
         mvc.perform(get("/api/health")).andExpect(status().isOk()).andExpect(content().string("{\"status\":\"ok\"}"));

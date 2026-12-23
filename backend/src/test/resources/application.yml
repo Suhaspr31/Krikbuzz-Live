@@ -1,0 +1,16 @@
+demo:
+  simulator:
+    enabled: false
+security:
+  jwt:
+    # Deterministic test-only key; production continues to require JWT_SECRET_BASE64.
+    secret-base64: REDACTED
+    issuer: krikbuzz-live
+    audience: krikbuzz-live-client
+    ttl-seconds: 900
+spring:
+  task:
+    scheduling:
+      shutdown:
+        await-termination: true
+        await-termination-period: 5s

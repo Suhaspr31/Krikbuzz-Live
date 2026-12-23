@@ -4,7 +4,7 @@ import org.springframework.boot.ApplicationArguments;
 import org.springframework.boot.ApplicationRunner;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Component;
-import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.support.TransactionTemplate;
 import java.nio.charset.StandardCharsets;
 import java.util.UUID;
 
@@ -16,10 +16,20 @@ public class DemoMatchBootstrap implements ApplicationRunner {
     private static final UUID CYCLE_ONE = UUID.nameUUIDFromBytes("krikbuzz-demo-cycle-1".getBytes(StandardCharsets.UTF_8));
     private static final UUID INNINGS_ONE = UUID.nameUUIDFromBytes("krikbuzz-demo-cycle-1-innings-1".getBytes(StandardCharsets.UTF_8));
     private final JdbcTemplate jdbc;
-    public DemoMatchBootstrap(JdbcTemplate jdbc) { this.jdbc = jdbc; }
+    private final TransactionTemplate transactions;
+    private volatile boolean complete;
+    public DemoMatchBootstrap(JdbcTemplate jdbc, TransactionTemplate transactions) { this.jdbc = jdbc; this.transactions = transactions; }
 
-    @Override @Transactional
+    @Override
     public void run(ApplicationArguments args) {
+        // executeWithoutResult returns only after commit, so the scheduler cannot observe partial seed data.
+        transactions.executeWithoutResult(status -> seedDemo());
+        complete = true;
+    }
+
+    public boolean isComplete() { return complete; }
+
+    private void seedDemo() {
         jdbc.update("insert into team(id,name,short_name) values (?,?,?) on conflict do nothing", HOME_ID, "Krikbuzz Strikers", "KSTR");
         jdbc.update("insert into team(id,name,short_name) values (?,?,?) on conflict do nothing", AWAY_ID, "Krikbuzz Challengers", "KCHA");
         jdbc.update("insert into cricket_match(id,home_team_id,away_team_id,status) values ('demo',?,?, 'SCHEDULED') on conflict(id) do nothing", HOME_ID, AWAY_ID);

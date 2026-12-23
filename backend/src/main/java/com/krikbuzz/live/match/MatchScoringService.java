@@ -3,7 +3,6 @@ package com.krikbuzz.live.match;
 import com.krikbuzz.live.domain.*;
 import com.krikbuzz.live.persistence.*;
 import com.krikbuzz.live.scoring.*;
-import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import java.util.*;
@@ -15,25 +14,27 @@ public class MatchScoringService {
     private final InningsStateRepository innings;
     private final MatchCyclePlayerRepository players;
     private final DeliveryRecordRepository deliveries;
-    private final TeamRepository teams;
-    private final PlayerRepository playerRepository;
     private final DemoMatchBootstrap bootstrap;
     private final DeliveryPersistenceService persistence;
     private final CricketScoringEngine engine;
-    private final JdbcTemplate jdbc;
+    private final SimulatorLeaseService leases;
 
     public MatchScoringService(CricketMatchRepository matches, MatchCycleRepository cycles, InningsStateRepository innings,
-            MatchCyclePlayerRepository players, DeliveryRecordRepository deliveries, TeamRepository teams,
-            PlayerRepository playerRepository, DemoMatchBootstrap bootstrap, DeliveryPersistenceService persistence,
-            CricketScoringEngine engine, JdbcTemplate jdbc) {
+            MatchCyclePlayerRepository players, DeliveryRecordRepository deliveries,
+            DemoMatchBootstrap bootstrap, DeliveryPersistenceService persistence,
+            CricketScoringEngine engine, SimulatorLeaseService leases) {
         this.matches=matches; this.cycles=cycles; this.innings=innings; this.players=players; this.deliveries=deliveries;
-        this.teams=teams; this.playerRepository=playerRepository; this.bootstrap=bootstrap; this.persistence=persistence;
-        this.engine=engine; this.jdbc=jdbc;
+        this.bootstrap=bootstrap; this.persistence=persistence; this.engine=engine; this.leases=leases;
     }
 
     @Transactional
     public Optional<BallView> simulate(String matchId, boolean automatic) {
-        if (automatic && !acquireLease(matchId)) return Optional.empty();
+        return simulate(matchId, automatic, INSTANCE_ID);
+    }
+
+    @Transactional
+    public Optional<BallView> simulate(String matchId, boolean automatic, UUID leaseOwner) {
+        if (automatic && !leases.acquire(matchId, leaseOwner, LEASE_DURATION)) return Optional.empty();
         CricketMatch match = matches.findByIdForUpdate(matchId).orElseThrow(() -> new MatchNotFoundException(matchId));
         MatchCycle cycle = cycles.findTopByMatchIdOrderByCycleNumberDesc(matchId).orElseGet(() -> createCycle(match, 1));
         if (cycle.getStatus() == CycleStatus.COMPLETE) cycle = createCycle(match, cycle.getCycleNumber()+1);
@@ -76,13 +77,8 @@ public class MatchScoringService {
                 outcome.dismissal()==null?null:outcome.dismissal().name(),result.state().runs(),result.state().wickets(),result.state().legalBalls()));
     }
 
-    private boolean acquireLease(String matchId) {
-        return jdbc.update("insert into simulator_lease(match_id,owner_id,lease_until,generation) values (?, ?, now()+interval '8 seconds',1) " +
-                "on conflict(match_id) do update set owner_id=excluded.owner_id, lease_until=excluded.lease_until, " +
-                "generation=case when simulator_lease.owner_id=excluded.owner_id then simulator_lease.generation else simulator_lease.generation+1 end, updated_at=now() " +
-                "where simulator_lease.owner_id=excluded.owner_id or simulator_lease.lease_until<=now()", matchId, INSTANCE_ID)>0;
-    }
-    private static final String INSTANCE_ID = UUID.randomUUID().toString();
+    private static final UUID INSTANCE_ID = UUID.randomUUID();
+    private static final java.time.Duration LEASE_DURATION = java.time.Duration.ofSeconds(8);
     private MatchCycle createCycle(CricketMatch match, int number) {
         MatchCycle cycle = cycles.saveAndFlush(new MatchCycle(match,number)); cycle.start();
         if (number > 1) bootstrap.addRoster(cycle.getId(),match.getHomeTeam().getId(),"Striker");
