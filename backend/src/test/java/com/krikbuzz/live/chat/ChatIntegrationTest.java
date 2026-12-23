@@ -48,7 +48,7 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
         properties = {"demo.simulator.enabled=false", "app.realtime.dispatcher.enabled=false", "app.chat.blocked-terms=matchfixing"})
 @AutoConfigureMockMvc
 class ChatIntegrationTest {
-    private static final String TEST_SECRET = "REDACTED";
+    private static final String TEST_SECRET = com.krikbuzz.live.support.TestJwtSecret.base64();
     @Container static final PostgreSQLContainer<?> POSTGRES = new PostgreSQLContainer<>("postgres:17")
             .withDatabaseName("krikbuzz_chat_test").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry registry) {

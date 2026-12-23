@@ -37,7 +37,7 @@ class KrikbuzzApplicationTest {
         registry.add("spring.datasource.url", POSTGRES::getJdbcUrl);
         registry.add("spring.datasource.username", POSTGRES::getUsername);
         registry.add("spring.datasource.password", POSTGRES::getPassword);
-        registry.add("security.jwt.secret-base64", () -> "REDACTED");
+        registry.add("security.jwt.secret-base64", com.krikbuzz.live.support.TestJwtSecret::base64);
     }
 
     @Autowired ApplicationContext context;

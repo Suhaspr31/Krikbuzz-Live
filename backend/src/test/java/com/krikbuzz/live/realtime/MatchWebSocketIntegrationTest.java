@@ -48,7 +48,7 @@ class MatchWebSocketIntegrationTest {
     @Container static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:17").withDatabaseName("krikbuzz_ws_test").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r){
         r.add("spring.datasource.url",POSTGRES::getJdbcUrl);r.add("spring.datasource.username",POSTGRES::getUsername);r.add("spring.datasource.password",POSTGRES::getPassword);
-        r.add("security.jwt.secret-base64",()->"REDACTED");
+        r.add("security.jwt.secret-base64",com.krikbuzz.live.support.TestJwtSecret::base64);
     }
     @Value("${local.server.port}") int port;
     @Autowired ObjectMapper mapper;

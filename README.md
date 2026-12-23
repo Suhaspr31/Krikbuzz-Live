@@ -25,7 +25,7 @@ The backend uses Spring AI 2.1.1, compatible with the selected Spring Boot 4.2.1
 
 ## Local prerequisites and constraints
 
-Requirements: Java 25, Node.js 22, npm, Git and Docker Desktop. Global Maven is not needed; use `backend/mvnw.cmd` on Windows or `./mvnw` on macOS/Linux. Spring Boot 4.2.1 is selected. PostgreSQL 17 runs through Docker Compose. Copy `.env.example` to `.env` and change local credentials as appropriate; `.env` is ignored by Git.
+Requirements: Java 25, Node.js 22, npm, Git and Docker Desktop. Global Maven is not needed; use `backend/mvnw.cmd` on Windows or `./mvnw` on macOS/Linux. Spring Boot 4.2.1 is selected. PostgreSQL 17 runs through Docker Compose. For a new local database, run `./tools/setup-local-env.ps1` in PowerShell; it creates an ignored `.env` with generated database and JWT secrets and refuses to overwrite an existing file. `.env` and credential files are ignored by Git.
 
 ### Start local development
 
@@ -36,13 +36,19 @@ docker compose --env-file .env -f infra/docker-compose.yml up -d
 docker compose --env-file .env -f infra/docker-compose.yml ps
 ```
 
-Start backend in another terminal:
+Start backend in another terminal. Import the ignored `.env` values into this PowerShell process without printing them:
 
 ```powershell
 cd backend
-$env:JWT_SECRET_BASE64 = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+Get-Content ..\.env | ForEach-Object {
+  if ($_ -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+    [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+  }
+}
 ./mvnw.cmd spring-boot:run
 ```
+
+The Compose password initializes a new PostgreSQL volume only. For an existing volume, changing `POSTGRES_PASSWORD` does not change the database role password and this workflow never deletes or recreates that volume. Keep the current local password in the ignored `.env`, or connect to the existing database and use PostgreSQL's interactive `\password <role>` command to rotate the role in place; then set both `POSTGRES_PASSWORD` and `DATABASE_PASSWORD` in `.env` to the new value. Restart the backend after the update.
 
 Copy the safe frontend sample to `frontend/.env` if you want to set a proxy target or API origin. Leave both Vite URLs blank for the Vite dev proxy.
 
@@ -105,7 +111,7 @@ npm run build
 
 ### Environment variables
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. `JWT_SECRET_BASE64` is required and has no application fallback; generate a fresh local value as shown above. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the REST allowlist. `WEBSOCKET_ALLOWED_ORIGINS` sets the WebSocket browser-origin allowlist and defaults to the CORS origins. `CHAT_BLOCKED_TERMS` configures comma-separated deterministic moderation terms; empty by default. `CHAT_MAX_LENGTH` defaults to 500 Unicode code points. Chat WebSocket sessions default to 100 and replay to 128 records; both have bounded configuration. `OUTBOX_DISPATCHER_ENABLED` defaults true; `OUTBOX_POLL_INTERVAL_MS` defaults to 100. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
+`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. Database passwords and `JWT_SECRET_BASE64` have no application defaults. The local setup script generates fresh values for new databases; do not run it over an existing volume without first reconciling that volume's role password. Automated tests generate a separate in-memory 256-bit JWT key per test JVM. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the REST allowlist. `WEBSOCKET_ALLOWED_ORIGINS` sets the WebSocket browser-origin allowlist and defaults to the CORS origins. `CHAT_BLOCKED_TERMS` configures comma-separated deterministic moderation terms; empty by default. `CHAT_MAX_LENGTH` defaults to 500 Unicode code points. Chat WebSocket sessions default to 100 and replay to 128 records; both have bounded configuration. `OUTBOX_DISPATCHER_ENABLED` defaults true; `OUTBOX_POLL_INTERVAL_MS` defaults to 100. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
 
 To provision a local admin, set `ADMIN_BOOTSTRAP_ENABLED=true`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in the backend process environment, then start the application. The bootstrap is disabled by default, never promotes an existing FAN account, and is idempotent for an existing ADMIN. Clear/disable the bootstrap variables after the admin account is created. There is no public role-change endpoint.
 

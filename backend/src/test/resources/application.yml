@@ -3,8 +3,6 @@ demo:
     enabled: false
 security:
   jwt:
-    # Deterministic test-only key; production continues to require JWT_SECRET_BASE64.
-    secret-base64: REDACTED
     issuer: krikbuzz-live
     audience: krikbuzz-live-client
     ttl-seconds: 900

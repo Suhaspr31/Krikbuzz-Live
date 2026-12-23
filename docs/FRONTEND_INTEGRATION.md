@@ -21,14 +21,18 @@ Chat has its own `chatSeq` cursor. It loads 50 newest messages, sorts by sequenc
 
 ## Configuration and local run
 
-From the repository root, copy `frontend/.env.example` to `frontend/.env`; leave `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` blank to use same-origin requests through the Vite proxy. Set `KRIKBUZZ_BACKEND_URL` only to change the dev proxy target. Never place backend JWT or Gemini credentials in a `VITE_` variable. Backend CORS and WebSocket origin defaults include `http://localhost:5173`.
+For a new local database, initialize the ignored root `.env` using `./tools/setup-local-env.ps1`; existing database volumes require the role-password handling documented in the README. Copy `frontend/.env.example` to `frontend/.env` only if you need to change the Vite proxy target or API origin. Leave `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` blank to use the Vite dev proxy. Never place backend JWT or Gemini credentials in a `VITE_` variable. Backend CORS and WebSocket origin defaults include `http://localhost:5173`.
 
 From the repository root, start PostgreSQL, then start the backend and frontend in separate terminals:
 
 ```powershell
 docker compose --env-file .env -f infra/docker-compose.yml up -d
 cd backend
-$env:JWT_SECRET_BASE64 = [Convert]::ToBase64String([Security.Cryptography.RandomNumberGenerator]::GetBytes(32))
+Get-Content ..\.env | ForEach-Object {
+  if ($_ -match '^([A-Za-z_][A-Za-z0-9_]*)=(.*)$') {
+    [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
+  }
+}
 .\mvnw.cmd spring-boot:run
 ```
 
