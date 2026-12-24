@@ -1,9 +1,10 @@
 import { expect, test } from '@playwright/test'
 import AxeBuilder from '@axe-core/playwright'
+import { randomBytes } from 'node:crypto'
 
 test('fan match journey uses the real isolated backend', async ({ page }) => {
   const email = `kl011a-${Date.now()}@example.test`
-  const password = `Fan-${Date.now()}-secure-test`
+  const password = randomBytes(32).toString('base64url')
   await page.addInitScript({ content: `(() => { const NativeWebSocket = window.WebSocket; window.__krikbuzzSockets = []; window.WebSocket = class extends NativeWebSocket { constructor(url, protocols) { super(url, protocols); window.__krikbuzzSockets.push(this); } }; })()` })
   await page.goto('/')
   await expect(page.getByText('Match service connected')).toBeVisible()

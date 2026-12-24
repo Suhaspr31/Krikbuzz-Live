@@ -10,7 +10,8 @@ export default defineConfig({
   globalTeardown: './e2e/global-teardown.mjs',
   use: {
     baseURL: 'http://127.0.0.1:5174',
-    trace: 'retain-on-failure',
+    // Signup/login use a per-run test password. Do not persist browser traces that can capture form values.
+    trace: 'off',
     screenshot: 'only-on-failure',
     ...devices['Desktop Chrome'],
   },
