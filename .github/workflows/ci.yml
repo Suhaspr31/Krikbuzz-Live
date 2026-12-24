@@ -10,6 +10,9 @@ permissions:
 jobs:
   backend:
     runs-on: ubuntu-latest
+    env:
+      TZ: UTC
+      MAVEN_OPTS: -Duser.timezone=UTC
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-java@v5
@@ -17,6 +20,11 @@ jobs:
           distribution: temurin
           java-version: '25'
           cache: maven
+      - name: Ensure Maven wrapper is executable
+        working-directory: backend
+        run: chmod +x mvnw
+      - name: Verify Docker for Testcontainers
+        run: docker info
       - name: Test backend
         working-directory: backend
         run: ./mvnw --batch-mode verify
