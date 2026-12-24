@@ -6,22 +6,21 @@ import { useChatStream } from '../realtime/useChatStream'
 import { loadMatchBootstrap } from './match-bootstrap.mjs'
 
 export type Panel = 'live' | 'predictions' | 'leaderboard' | 'chat' | 'ask'
-interface Props { matchId: string; session: AuthResponse | null; onLogin: () => void; onSessionExpired: () => void }
+interface Props { matchId: string; session: AuthResponse | null; panel?: Panel; onPanelChange?: (panel: Panel) => void; onLogin: () => void; onSessionExpired: () => void }
 type Load<T> = { value: T | null; busy: boolean; error: string | null }
 
-export default function MatchWorkspace({ matchId, session, onLogin, onSessionExpired }: Props) {
+export default function MatchWorkspace({ matchId, session, panel: controlledPanel, onPanelChange, onLogin, onSessionExpired }: Props) {
   const [matchState, setMatchState] = useState<Load<MatchSummary>>({ value: null, busy: true, error: null })
   const [seed, setSeed] = useState<BallSeed | null>(null)
-  const [panel, setPanel] = useState<Panel>('live')
-  const [liveAnnouncement, setLiveAnnouncement] = useState('')
+  const [localPanel, setLocalPanel] = useState<Panel>('live')
+  const panel = controlledPanel ?? localPanel
+  const selectPanel = (next: Panel) => { setLocalPanel(next); onPanelChange?.(next) }
   const [commentary, setCommentary] = useState<Load<Awaited<ReturnType<typeof api.commentary>>>>({ value: null, busy: true, error: null })
   const lastSummaryCycle = useRef('')
   const lastCommentarySeq = useRef(-1)
 
   useEffect(() => {
     let active = true
-    setMatchState({ value: null, busy: true, error: null })
-    setSeed(null)
     const load = async () => {
       try {
         const { match, seed: initialSeed } = await loadMatchBootstrap(matchId, api)
@@ -36,11 +35,12 @@ export default function MatchWorkspace({ matchId, session, onLogin, onSessionExp
   }, [matchId])
 
   const feed = useBallFeed(matchId, seed)
-  useEffect(() => {
+  const liveAnnouncement = useMemo(() => {
     const ball = feed.balls.at(-1)
-    if (!ball || ball.seq !== feed.seq) return
-    if (ball.wicket) setLiveAnnouncement(`Wicket in over ${ball.over + 1}. The score is ${ball.inningsRuns} for ${ball.wickets}.`)
-    else if (ball.legal && ball.legalBalls > 0 && ball.legalBalls % 6 === 0) setLiveAnnouncement(`Over ${Math.floor(ball.legalBalls / 6)} complete. ${ball.inningsRuns} for ${ball.wickets}.`)
+    if (!ball || ball.seq !== feed.seq) return ''
+    if (ball.wicket) return `Wicket in over ${ball.over + 1}. The score is ${ball.inningsRuns} for ${ball.wickets}.`
+    if (ball.legal && ball.legalBalls > 0 && ball.legalBalls % 6 === 0) return `Over ${Math.floor(ball.legalBalls / 6)} complete. ${ball.inningsRuns} for ${ball.wickets}.`
+    return ''
   }, [feed.seq, feed.balls])
   const liveMatch = useMemo(() => {
     const last = feed.balls.at(-1)
@@ -85,7 +85,7 @@ export default function MatchWorkspace({ matchId, session, onLogin, onSessionExp
     </section>
 
     <nav className="section-tabs" aria-label="Match sections">
-      {(['live', 'predictions', 'leaderboard', 'chat', 'ask'] as Panel[]).map((item) => <button key={item} aria-current={panel === item ? 'page' : undefined} className={panel === item ? 'selected' : ''} onClick={() => setPanel(item)}>{item === 'ask' ? 'Ask the Match' : item === 'live' ? 'Ball by ball' : item[0].toUpperCase() + item.slice(1)}</button>)}
+      {(['live', 'predictions', 'leaderboard', 'chat', 'ask'] as Panel[]).map((item) => <button key={item} aria-current={panel === item ? 'page' : undefined} className={panel === item ? 'selected' : ''} onClick={() => selectPanel(item)}>{item === 'ask' ? 'Ask the Match' : item === 'live' ? 'Ball by ball' : item[0].toUpperCase() + item.slice(1)}</button>)}
     </nav>
 
     {panel === 'live' && <div className="content-grid"><section className="panel"><div className="panel-title"><div><p className="eyebrow">LIVE FEED</p><h2>Recent deliveries</h2></div><span className={`connection ${feed.status}`}>{socketLabel(feed.status)}</span></div>
@@ -118,17 +118,20 @@ function CommentaryPanel({ state }: { state: Load<Awaited<ReturnType<typeof api.
 }
 
 function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionExpired }: { match: MatchSummary; latestBalls: BallEvent[]; token: string | null; role: string | null; onLogin: () => void; onSessionExpired: () => void }) {
-  const [rows, setRows] = useState<Prediction[]>([])
-  const [loading, setLoading] = useState(false)
+  const [rowState, setRowState] = useState<{ key: string; rows: Prediction[] } | null>(null)
+  const [loadedKey, setLoadedKey] = useState('')
   const [sending, setSending] = useState(false)
   const [choice, setChoice] = useState<PredictionBucket | null>(null)
   const [notice, setNotice] = useState('')
   const [error, setError] = useState('')
+  const key = token && role === 'FAN' ? `${match.id}:${token}` : ''
+  const rows = rowState?.key === key ? rowState.rows : []
+  const loading = Boolean(key && loadedKey !== key)
   useEffect(() => {
-    if (!token || role !== 'FAN') { setRows([]); return }
+    if (!token || role !== 'FAN') return
     let active = true
-    setLoading(true)
-    api.myPredictions(match.id, token).then((data) => { if (active) setRows(data) }).catch((cause) => { if (cause instanceof ApiError && cause.status === 401) onSessionExpired(); else if (active) setError(message(cause)) }).finally(() => { if (active) setLoading(false) })
+    const requestKey = `${match.id}:${token}`
+    api.myPredictions(match.id, token).then((data) => { if (active) setRowState({ key: requestKey, rows: data }) }).catch((cause) => { if (cause instanceof ApiError && cause.status === 401) onSessionExpired(); else if (active) setError(message(cause)) }).finally(() => { if (active) setLoadedKey(requestKey) })
     return () => { active = false }
   }, [match.id, token, role, onSessionExpired])
   const current = rows.find((row) => row.cycle === match.cycle && row.innings === match.innings && row.over === match.overs)
@@ -139,7 +142,7 @@ function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionEx
     setSending(true); setError(''); setNotice('')
     try {
       const created = await api.predict(match.id, token, { cycle: match.cycle, innings: match.innings, over: match.overs, bucket: choice })
-      setRows((old) => [created, ...old]); setNotice('Prediction recorded by the match service.')
+      setRowState({ key, rows: [created, ...rows] }); setNotice('Prediction recorded by the match service.')
     } catch (cause) { if (cause instanceof ApiError && cause.status === 401) onSessionExpired(); else setError(message(cause)) }
     finally { setSending(false) }
   }
@@ -152,14 +155,16 @@ function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionEx
 }
 
 function LeaderboardPanel({ matchId, token, role, onLogin, onSessionExpired }: { matchId: string; token: string | null; role: string | null; onLogin: () => void; onSessionExpired: () => void }) {
-  const [data, setData] = useState<Awaited<ReturnType<typeof api.leaderboard>> | null>(null)
-  const [mine, setMine] = useState<Awaited<ReturnType<typeof api.myLeaderboard>> | null>(null)
+  const [resultState, setResultState] = useState<{ key: string; data: Awaited<ReturnType<typeof api.leaderboard>>; mine: Awaited<ReturnType<typeof api.myLeaderboard>> } | null>(null)
   const [error, setError] = useState('')
+  const key = token && role ? `${matchId}:${token}` : ''
+  const data = resultState?.key === key ? resultState.data : null
+  const mine = resultState?.key === key ? resultState.mine : null
   useEffect(() => {
-    if (!token || !role) { setData(null); setMine(null); return }
+    if (!token || !role) return
     let active = true
     const load = async () => {
-      try { const [board, self] = await Promise.all([api.leaderboard(matchId, token), api.myLeaderboard(matchId, token)]); if (active) { setData(board); setMine(self); setError('') } }
+      try { const [board, self] = await Promise.all([api.leaderboard(matchId, token), api.myLeaderboard(matchId, token)]); if (active) { setResultState({ key: `${matchId}:${token}`, data: board, mine: self }); setError('') } }
       catch (cause) { if (cause instanceof ApiError && cause.status === 401) onSessionExpired(); else if (active) setError(message(cause)) }
     }
     void load()
@@ -183,7 +188,6 @@ function ChatPanel({ matchId, token, role, onLogin, onSessionExpired }: { matchI
   const pinnedToBottom = useRef(true)
   useEffect(() => {
     let active = true
-    setInitial(null); setLoadError('')
     api.chatHistory(matchId).then((page) => { if (active) setInitial(page) }).catch((cause) => { if (active) setLoadError(message(cause)) })
     return () => { active = false }
   }, [matchId])

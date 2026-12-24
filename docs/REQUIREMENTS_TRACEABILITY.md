@@ -84,6 +84,20 @@ The initial foundation did not include auth, scoring, prediction, moderation, co
 | Predictions, leaderboard, chat, AI | match tabs backed by prediction, leaderboard, chat, commentary and Ask APIs | real requests implemented; provider remains server-side; PostgreSQL-backed E2E requires local services |
 | Responsive/accessibility | custom responsive styles, keyboard controls, labels, reduced motion, selective live announcements | static build verified; 360/390/768/1024/1440 browser review remains outstanding |
 
+## KL-011A QA evidence (2026-12-24)
+
+| Requirement | Evidence | Status |
+|---|---|---|
+| Backend/API/database/realtime regression | Older baseline was 90/90. Updated code: Codex discovered 92, 34 passed and 58 skipped because Docker was inaccessible; the user's updated Docker-enabled Windows run is pending | NOT RUN (latest result pending) |
+| Frontend compile/build and protocol/bootstrap behavior | User-reported Windows `npm run typecheck`, `npm run build`; Vitest 8/8 and Node tests 9/9 | PASS |
+| Real ESLint | User-reported Windows `npm run lint` passes; CI invokes lint independently | PASS |
+| React component and accessibility automation | Vitest React components 8/8; Playwright axe audit zero violations; manual screen-reader review remains | PASS (automated) |
+| Browser E2E against a disposable database | User-reported Windows Playwright Chromium 2/2; harness uses a unique ephemeral PostgreSQL container without a volume | PASS |
+| Simulator cadence | Previous Docker-backed bounded scheduled-delivery test passed; latest Codex suite skipped it | PASS (prior evidence; latest run skipped) |
+| Simulator cycle rollover continuation | Focused `SimulatorLeaseIntegrationTest` previously passed 4/4; latest Codex suite skipped the test | PASS (prior focused evidence; latest run skipped) |
+
+Detailed evidence and release gate are in `E2E_ACCEPTANCE_MATRIX.md`.
+
 | Requirement | Planned components | Verification |
 |---|---|---|
 | M1 auth and roles | identity module, JWT filter/service, security policies | unit password/token tests; integration signup/login; contract 401/403; admin endpoint role tests |

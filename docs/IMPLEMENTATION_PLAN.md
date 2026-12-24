@@ -13,12 +13,16 @@ Deadline: 26 December 2026. Sequence is dependency-ordered; reserve final days f
 | KL-008 | Match chat REST/history, deterministic moderation and rate limiting, dedicated replay-safe chat WebSocket. | KL-004, KL-003, KL-006 | PostgreSQL migration/cursor tests, auth/moderation/rate-limit coverage, rollback and reconnect tests; multi-instance delivery remains unsupported. |
 | KL-009 | Optional Spring AI provider integration, grounded Ask the Match, async persisted commentary and deterministic no-key fallback. Semantic AI moderation deferred. | KL-008 | Provider outage/fail-safe tests, budget and privacy review; no provider is required for baseline operation. |
 | KL-010 | Complete React frontend and integrate existing match, auth, realtime, prediction, chat and AI APIs. | KL-004–KL-009 | Typecheck/build, frontend protocol tests, Docker-backed backend verification and browser smoke test. |
-| KL-011 | Deployment preparation and production hardening. | KL-002–010 | Browser journeys, responsive/accessibility review, operational and security review. |
+| KL-011A | End-to-end integration, reliability and security QA; no deployment work. | KL-002–010 | Backend/frontend checks, browser journeys where tooling permits, simulator measurements, security review and evidence matrix. |
 | KL-012 | End-to-end integration, 50-client latency/load profile, threat review, deployment candidate and demo rehearsal. | KL-002–011 | Recorded results, known limits, no unresolved critical defects. |
 
 ## Critical path and scope control
 
 Protect schema/scoring/replay and end-to-end demo first. Optional work only after all required features are integrated: multiple matches, live external score ingestion, richer player stats, push notifications, social profiles, advanced AI personalization. Cut optional work before compromising sequence correctness, auth, prediction idempotency, grounding, accessibility, or end-to-end verification. Keep one source of truth in PostgreSQL and avoid microservices.
+
+## KL-011A verification status — 24 December 2026
+
+User-reported Windows frontend QA passed: real ESLint, typecheck, production build, Vitest 8/8, Node protocol tests 9/9, Playwright Chromium 2/2, and browser axe with zero violations. Updated backend code has 92 tests; the latest Codex run passed 34 and skipped 58 because Docker was inaccessible. The Docker-enabled Windows rerun is pending, and the expanded GitHub Actions workflow has not yet been run. KL-011A remains below its release gate until updated backend verification completes with zero skips and CI passes. See [E2E acceptance matrix](E2E_ACCEPTANCE_MATRIX.md). No deployment or release-candidate activity was performed.
 
 ## Immediate decisions
 

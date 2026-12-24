@@ -11,6 +11,8 @@
 **/dist/
 **/target/
 **/.vite/
+frontend/playwright-report/
+frontend/test-results/
 *.log
 .idea/
 .vscode/

@@ -5,6 +5,7 @@ import com.krikbuzz.live.match.DeliveryPersistenceService;
 import com.krikbuzz.live.persistence.*;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.context.ApplicationContext;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.boot.webmvc.test.autoconfigure.AutoConfigureMockMvc;
 import org.springframework.http.MediaType;
@@ -58,6 +59,11 @@ class AiIntegrationTest {
     @Autowired AiCommentaryStore commentary;
     @Autowired AiCommentaryCoordinator coordinator;
     @Autowired JdbcTemplate jdbc;
+    @Autowired ApplicationContext context;
+
+    @Test void recurringRecoverySchedulerIsDisabledForTestcontainerContext() {
+        assertThat(context.getBeansOfType(AiCommentaryRecoveryScheduler.class)).isEmpty();
+    }
 
     @Test void committedDeliveryGetsOneDeterministicPersistedFallbackAndAskUsesDatabaseFacts() throws Exception {
         Fixture fixture = fixture();

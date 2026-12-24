@@ -74,4 +74,25 @@ class SimulatorLeaseIntegrationTest {
         assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(1);
     }
+
+    @Test void automaticSimulationContinuesOnNextCycleAfterCompletedCycle(){
+        UUID owner=UUID.randomUUID();
+        var first=scoring.simulate("demo",false).orElseThrow();
+        assertThat(first.seq()).isEqualTo(1L);
+        assertThat(first.cycle()).isEqualTo(1);
+
+        jdbc.update("update innings_state set status='COMPLETE' where cycle_id=(select id from match_cycle where match_id='demo' and cycle_number=1)");
+        jdbc.update("update match_cycle set status='COMPLETE',completed_at=now() where match_id='demo' and cycle_number=1");
+        jdbc.update("update cricket_match set status='COMPLETE' where id='demo'");
+
+        var afterRollover=scoring.simulate("demo",true,owner).orElseThrow();
+        assertThat(afterRollover.seq()).isEqualTo(2L);
+        assertThat(afterRollover.cycle()).isEqualTo(2);
+        assertThat(afterRollover.innings()).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from match_cycle where match_id='demo' and cycle_number=2",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(distinct seq) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record d left join match_event_outbox o on o.delivery_id=d.id and o.match_id=d.match_id and o.seq=d.seq where d.match_id='demo' and o.id is null",Integer.class)).isZero();
+    }
 }

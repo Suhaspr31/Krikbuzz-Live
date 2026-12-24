@@ -17,7 +17,6 @@ export function useBallFeed(matchId: string, seed: BallSeed | null) {
     if (!seed) return
     const boot: Feed = { balls: seed.balls.slice(-100), seq: seed.seq, cycle: seed.cycle }
     feedRef.current = boot
-    setFeed(boot)
     let disposed = false
     let socket: WebSocket | null = null
     let reconnectTimer: number | undefined
@@ -56,7 +55,7 @@ export function useBallFeed(matchId: string, seed: BallSeed | null) {
       setStatus(attempts === 0 ? 'connecting' : 'reconnecting')
       const url = `${websocketBase()}/ws?matchId=${encodeURIComponent(matchId)}&since=${feedRef.current.seq}`
       socket = new WebSocket(url)
-      socket.onopen = () => { attempts = 0; setStatus('live') }
+      socket.onopen = () => { attempts = 0; setFeed(feedRef.current); setStatus('live') }
       socket.onmessage = (message) => {
         let raw: unknown
         try { raw = JSON.parse(message.data as string) } catch { setStatus('syncing'); void resync(feedRef.current.seq + 1); return }

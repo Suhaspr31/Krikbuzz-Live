@@ -19,6 +19,7 @@ app:
   ai:
     provider: none
     commentary-enabled: false
+    recovery-scheduling-enabled: false
   realtime:
     dispatcher:
       enabled: false

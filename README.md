@@ -17,6 +17,8 @@ A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-to
 
 ## Current status
 
+KL-011A frontend QA is verified on Windows: ESLint, typecheck, production build, 8 React component tests, 9 Node protocol tests and 2 Chromium Playwright tests passed; browser axe reported zero violations. The updated backend has 92 tests; the latest Codex run passed 34 and skipped 58 because Docker was inaccessible. The user's Docker-enabled Windows rerun is pending, as is a GitHub Actions run of the expanded workflow. KL-011A is not release-ready until both gates pass. See [the acceptance matrix](docs/E2E_ACCEPTANCE_MATRIX.md). No deployment activity is included in KL-011A.
+
 KL-001 documentation plus KL-002–KL-009 backend foundations. Health/auth, match reads, scoring, delivery/outbox persistence, separate ball/chat WebSocket streams, predictions/leaderboards, chat, grounded Ask and asynchronous commentary are implemented. Spring AI is the optional provider adapter; deterministic moderation remains active and semantic AI moderation is deferred. PostgreSQL integration verification requires Docker. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
 
 ## KL-009 AI configuration
