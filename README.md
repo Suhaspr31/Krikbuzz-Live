@@ -1,44 +1,65 @@
 # Krikbuzz Live
 
-Krikbuzz Live is a real-time, AI-assisted cricket match centre for the India AI Open Full Stack Developer Build challenge. KL-006 adds ordered ball WebSocket fan-out and replay; KL-007 adds authenticated over-run bucket predictions and leaderboards; KL-008 adds authenticated fan chat, durable history and a separate chat WebSocket stream.
+Krikbuzz Live is a real-time cricket match centre for fans. It combines a durable ball-by-ball match ledger with live delivery broadcasting, fan predictions, chat, and explainable match questions.
 
-## Planned architecture
+> **Public demo:** Not yet verified. No public HTTPS/WSS URL is available to list. A local development server is not a public demo. The India AI Open submission requires a working live link and asks that it stay available through January 31, 2027.
 
-A modular monolith: Spring Boot (Java, Maven Wrapper), Spring Security bearer-token authentication, PostgreSQL, and Spring WebSocket on the backend; React, TypeScript, Vite, and Tailwind CSS on the frontend. PostgreSQL is the source of truth for deliveries and sequence allocation. WebSocket carries committed delivery events; REST supports history, predictions, chat, and match questions. AI calls sit behind bounded asynchronous adapters so provider failure cannot block scoring or delivery fan-out.
+## Problem and solution
 
-## Development stages
+Fans often see scores, commentary, predictions and discussion in separate places. Krikbuzz Live puts a live scoreboard, ordered delivery feed, predictions/leaderboard, moderated chat and match-aware Q&A in one match centre. PostgreSQL is authoritative for score-affecting deliveries and sequence numbers; WebSocket clients can replay missed committed events after reconnecting.
 
-1. KL-002: project foundation, health endpoint, frontend shell and local PostgreSQL workflow (complete).
-2. KL-003: schema, migrations, domain mappings and transactional persistence seam (implemented).
-3. KL-004: signup/login and server-side role authorization (implemented; verify DB tests when Docker is available).
-4. KL-005: scoring rules and transactional delivery/outbox persistence, public match APIs, and a continuous demo simulator.
-5. KL-006: bounded WebSocket fan-out, replay handoff, and reconnect contract.
-6. Add predictions, chat and grounded AI in dependency order, then complete the match centre frontend and deployment preparation.
+## Features
 
-## Current status
+- Live score, cricket over notation, recent deliveries and ordered `/ws` replay.
+- JWT signup/sign-in with FAN/ADMIN authorization.
+- Immutable over-run bucket predictions with transactional settlement and leaderboard.
+- Persistent fan chat with deterministic moderation and replay.
+- Match-grounded Ask and post-delivery commentary. Deterministic no-key behavior works without a provider account.
+- Optional Spring AI Google GenAI adapter. It is disabled by default and has not been validated with a live model key in the current evidence.
 
-KL-011A frontend QA is verified on Windows: ESLint, typecheck, production build, 8 React component tests, 9 Node protocol tests and 2 Chromium Playwright tests passed; browser axe reported zero violations. The updated backend has 92 tests; the latest Codex run passed 34 and skipped 58 because Docker was inaccessible. The user's Docker-enabled Windows rerun is pending, as is a GitHub Actions run of the expanded workflow. KL-011A is not release-ready until both gates pass. See [the acceptance matrix](docs/E2E_ACCEPTANCE_MATRIX.md). No deployment activity is included in KL-011A.
+## Screenshots and demo
 
-KL-001 documentation plus KL-002–KL-009 backend foundations. Health/auth, match reads, scoring, delivery/outbox persistence, separate ball/chat WebSocket streams, predictions/leaderboards, chat, grounded Ask and asynchronous commentary are implemented. Spring AI is the optional provider adapter; deterministic moderation remains active and semantic AI moderation is deferred. PostgreSQL integration verification requires Docker. See [implementation plan](docs/IMPLEMENTATION_PLAN.md), [requirements](docs/SRS.md), [API contract](docs/API_CONTRACT.md), and [database design](docs/DATABASE_DESIGN.md).
+Screenshots from a verified public deployment are **not available yet**; no mock screenshot is presented as production evidence.
 
-## KL-009 AI configuration
+| Resource | Status |
+|---|---|
+| Public HTTPS demo | Pending deployment and live verification |
+| Public WSS match endpoint | Pending deployment and live verification |
+| Local browser UI | Run the development setup below |
 
-The backend uses Spring AI 2.1.1, compatible with the selected Spring Boot 4.2.1 and Java 25 baseline. `AI_PROVIDER=none` is the default, so deterministic Ask answers and persisted fallback commentary need no API key. To enable the optional Google GenAI ChatClient, set `AI_PROVIDER=google-genai` and provide `GEMINI_API_KEY` in the server environment; optionally set `GEMINI_MODEL` (default `gemini-2.5-flash-lite`). Never put a production key in source control. Limits are configurable through `AI_ASK_RATE_PER_MINUTE`, `AI_MAX_CALLS_PER_HOUR`, `AI_COOLDOWN_SECONDS`, `AI_TIMEOUT_MS`, and `AI_QUEUE_CAPACITY`. Semantic AI moderation is not implemented; existing deterministic moderation remains active.
+When a public demo is verified, add its URL and genuine desktop/mobile screenshots here. Do not submit localhost or a sleeping preview as the live service.
 
-## Local prerequisites and constraints
+## Architecture
 
-Requirements: Java 25, Node.js 22, npm, Git and Docker Desktop. Global Maven is not needed; use `backend/mvnw.cmd` on Windows or `./mvnw` on macOS/Linux. Spring Boot 4.2.1 is selected. PostgreSQL 17 runs through Docker Compose. For a new local database, run `./tools/setup-local-env.ps1` in PowerShell; it creates an ignored `.env` with generated database and JWT secrets and refuses to overwrite an existing file. `.env` and credential files are ignored by Git.
+See the root [ARCHITECTURE.md](ARCHITECTURE.md) and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md). This is a modular Spring Boot monolith with React/Vite, PostgreSQL 17, a transactional outbox, bounded WebSocket fan-out, and optional Spring AI. The ball and chat protocols use separate streams. The local Compose file is for development and does not provision a public app or hosted database.
 
-### Start local development
+## Technology
 
-From the repository root, start PostgreSQL:
+- Java 25, Spring Boot 4.2.1, Spring Security, Spring WebSocket, Spring AI 2.1.1.
+- PostgreSQL 17, Flyway, Maven Wrapper, Testcontainers.
+- React 19, TypeScript 5.9, Vite 7, Tailwind CSS.
+- ESLint, Vitest, React Testing Library, Playwright Chromium and axe-core.
+
+## Reviewer walkthrough
+
+There is no public instance to test anonymously yet. In a verified deployment, the match score, delivery stream and public commentary are intended to be viewable without an account. Signup is required for FAN predictions, chat and Ask. The deterministic `AI_PROVIDER=none` route does not need an API key. Admin simulation must not be exposed to anonymous or FAN users.
+
+For local review, follow [the setup instructions](#run-locally). Start the backend and frontend, open `http://localhost:5173`, and verify `/api/health` responds with `{"status":"ok"}`. This is local-only evidence, not a public demo claim.
+
+## Run locally
+
+Prerequisites: Java 25, Node.js 22, npm and Docker Desktop.
+
+From PowerShell at the repository root, create an ignored local env file if this is a new database:
 
 ```powershell
+.\tools\setup-local-env.ps1
 docker compose --env-file .env -f infra/docker-compose.yml up -d
-docker compose --env-file .env -f infra/docker-compose.yml ps
 ```
 
-Start backend in another terminal. Import the ignored `.env` values into this PowerShell process without printing them:
+The setup script refuses to overwrite an existing `.env`. Keep the existing PostgreSQL volume and its role password. A Compose `POSTGRES_PASSWORD` change does not rotate the password stored in an initialized volume; use PostgreSQL `\\password <role>` interactively and update the ignored env file if rotation is needed.
+
+Start backend in another terminal. This imports values without printing them:
 
 ```powershell
 cd backend
@@ -47,12 +68,8 @@ Get-Content ..\.env | ForEach-Object {
     [Environment]::SetEnvironmentVariable($matches[1], $matches[2], 'Process')
   }
 }
-./mvnw.cmd spring-boot:run
+.\mvnw.cmd spring-boot:run
 ```
-
-The Compose password initializes a new PostgreSQL volume only. For an existing volume, changing `POSTGRES_PASSWORD` does not change the database role password and this workflow never deletes or recreates that volume. Keep the current local password in the ignored `.env`, or connect to the existing database and use PostgreSQL's interactive `\password <role>` command to rotate the role in place; then set both `POSTGRES_PASSWORD` and `DATABASE_PASSWORD` in `.env` to the new value. Restart the backend after the update.
-
-Copy the safe frontend sample to `frontend/.env` if you want to set a proxy target or API origin. Leave both Vite URLs blank for the Vite dev proxy.
 
 Start frontend in a third terminal:
 
@@ -62,73 +79,67 @@ npm ci
 npm run dev
 ```
 
-Open `http://localhost:5173`. The frontend requests `GET http://localhost:8080/api/health`. The API base can be changed with `VITE_API_BASE_URL` (Vite environment variables must be available when starting/building the frontend).
+The Compose service is bound to loopback. Do not expose it directly to the internet. New local setups use generated DB/JWT secrets; production secrets have no application defaults.
 
-The KL-010 match centre includes the public scoreboard/ball stream, commentary, account dialog, prediction and leaderboard panels, fan chat and Ask the Match. JWTs are memory-only and cleared on logout or 401; after reload, sign in again. Leave `VITE_API_BASE_URL` and `VITE_WS_BASE_URL` blank for the Vite proxy. See [frontend integration notes](docs/FRONTEND_INTEGRATION.md) for API and reconnect behavior.
+## Tests and evidence
 
-Frontend checks from `frontend`: `npm ci`, `npm run build`, `npm run lint`, and `npm run test -- --run`.
+Latest reported Windows frontend evidence: ESLint, typecheck and production build passed; Vitest 8/8; Node protocol 9/9; Playwright Chromium 2/2; browser axe reported zero violations. The later workspace includes additional E2E password hardening and AI evaluation tests, so repeat the affected tests before treating those exact changes as verified.
 
-### WebSocket validation
-
-The backend defaults to the `demo` simulator and outbox dispatcher enabled. A browser console can inspect events and reconnect from its last processed cursor:
-
-```javascript
-const ws = new WebSocket("ws://localhost:8080/ws?matchId=demo&since=0");
-ws.onmessage = event => console.log(JSON.parse(event.data));
-// Reconnect with the last fully processed seq, for example:
-// new WebSocket("ws://localhost:8080/ws?matchId=demo&since=42")
-```
-
-From the repository root, run the 50-spectator Node 22+ check with `node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 50 --seconds 10`. It reports sequence gaps, duplicates, reconnect coverage, and delivery-record timestamp latency estimates; it has not yet been run for a measured result.
-
-### Prediction API
-
-Create a FAN bearer token through `/api/auth/login`, then submit an immutable bucket prediction for an unopened over:
+KL-011C focused Java run: 20 tests, 13 passed, 7 skipped, 0 failures/errors; the skipped `AuthIntegrationTest` requires unavailable Docker. KL-011C full `clean verify`: 95 discovered, 37 passed, 58 skipped, 0 failures/errors, `BUILD SUCCESS`; all Docker-backed PostgreSQL tests were skipped. A prior 90/90 backend result applies to older code only.
 
 ```powershell
-$body = '{"cycle":1,"innings":1,"over":2,"bucket":"6-10"}'
-Invoke-RestMethod -Method Post -Uri http://localhost:8080/api/matches/demo/predictions -Headers @{ Authorization = "Bearer $token" } -ContentType 'application/json' -Body $body
-Invoke-RestMethod -Uri http://localhost:8080/api/matches/demo/predictions/me -Headers @{ Authorization = "Bearer $token" }
-Invoke-RestMethod -Uri 'http://localhost:8080/api/matches/demo/leaderboard?page=0&size=50' -Headers @{ Authorization = "Bearer $token" }
-```
-
-Exact bucket earns 10 points, adjacent bucket 3, otherwise 0. A target over closes on the first committed delivery. See [API_CONTRACT.md](docs/API_CONTRACT.md) for partial-innings settlement and ranking semantics.
-
-### Checks
-
-```powershell
-cd backend
-./mvnw.cmd test
-Invoke-RestMethod http://localhost:8080/api/health
-```
-
-Expected response: `{"status":"ok"}` with HTTP 200, including without authentication. Frontend checks:
-
-```powershell
+# Frontend
 cd frontend
-npm ci
+npm run lint
 npm run typecheck
+npm test
 npm run build
+npm run test:e2e
+
+# Backend (Docker enabled, test JVM in UTC)
+cd ..\backend
+.\mvnw.cmd "-DargLine=-Duser.timezone=UTC" clean verify
+
+# Reproducible 10, 25 and 50-client local WebSocket scenarios, while backend is live
+cd ..
+node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 10 --seconds 10 --start latest
+node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 25 --seconds 10 --start latest
+node tools/websocket-load-test.mjs --ws ws://localhost:8080/ws --match demo --clients 50 --seconds 10 --start latest
 ```
 
-### Environment variables
+The WebSocket harness fails on gaps, duplicates, missing deliveries and bounded timeouts. It measures `createdAt`-to-receipt and fan-out frame throughput, not commit-to-receipt latency or backend resource usage. No live load result is claimed until these commands are run and their output is recorded with host/runtime conditions. See [test strategy](docs/TEST_STRATEGY.md), [load/recovery scenarios](docs/LOAD_AND_RECOVERY.md), [AI evaluation](docs/AI_EVALUATION.md), and [the acceptance matrix](docs/E2E_ACCEPTANCE_MATRIX.md).
 
-`POSTGRES_DB`, `POSTGRES_USER`, `POSTGRES_PASSWORD`, and `POSTGRES_PORT` configure local Compose. `DATABASE_URL`, `DATABASE_USERNAME`, `DATABASE_PASSWORD`, and `SERVER_PORT` configure the backend. Database passwords and `JWT_SECRET_BASE64` have no application defaults. The local setup script generates fresh values for new databases; do not run it over an existing volume without first reconciling that volume's role password. Automated tests generate a separate in-memory 256-bit JWT key per test JVM. `JWT_ISSUER`, `JWT_AUDIENCE`, and `JWT_TTL_SECONDS` configure token validation/issuance. `CORS_ALLOWED_ORIGINS` sets the REST allowlist. `WEBSOCKET_ALLOWED_ORIGINS` sets the WebSocket browser-origin allowlist and defaults to the CORS origins. `CHAT_BLOCKED_TERMS` configures comma-separated deterministic moderation terms; empty by default. `CHAT_MAX_LENGTH` defaults to 500 Unicode code points. Chat WebSocket sessions default to 100 and replay to 128 records; both have bounded configuration. `OUTBOX_DISPATCHER_ENABLED` defaults true; `OUTBOX_POLL_INTERVAL_MS` defaults to 100. `DEMO_SIMULATOR_ENABLED` defaults true; `DEMO_SIMULATOR_INTERVAL_MS` defaults to 1500 and is constrained to 100–3000 ms. `ADMIN_BOOTSTRAP_ENABLED` defaults false; only when explicitly enabled are `ADMIN_BOOTSTRAP_EMAIL` and `ADMIN_BOOTSTRAP_PASSWORD` consumed. `VITE_API_BASE_URL` configures the frontend health client. Never reuse local secrets for public deployments.
+## Security
 
-To provision a local admin, set `ADMIN_BOOTSTRAP_ENABLED=true`, `ADMIN_BOOTSTRAP_EMAIL`, and a unique `ADMIN_BOOTSTRAP_PASSWORD` of at least 12 characters in the backend process environment, then start the application. The bootstrap is disabled by default, never promotes an existing FAN account, and is idempotent for an existing ADMIN. Clear/disable the bootstrap variables after the admin account is created. There is no public role-change endpoint.
+Database credentials and `JWT_SECRET_BASE64` are environment-only. Passwords are hashed, JWTs are validated for signature/issuer/audience/expiry, routes enforce roles, chat and Ask require accounts, and WebSocket origins are allowlisted. The E2E test uses disposable random credentials. CI includes a redacted Gitleaks scan of the checked-out source tree; it is a new, not-yet-run CI gate and does not erase historical GitGuardian findings. See the [security risk register](docs/SECURITY_RISK_REGISTER.md).
 
-### Database verification and timezone
+## AI behavior and limits
 
-Spring Boot connects to local PostgreSQL at port `5433` by default. PostgreSQL integration tests use disposable PostgreSQL 17 Testcontainers, not the Compose volume. Run `cd backend; .\mvnw.cmd clean test`; if Docker Desktop is unavailable, the database integration tests are reported as skipped and migration/schema validation is still outstanding. Application/JDBC/Hikari timestamps use UTC (`Instant`, Hibernate JDBC timezone, session `SET TIME ZONE 'UTC'`, and JVM default UTC); this avoids JVM timezone names that PostgreSQL may reject.
+`AI_PROVIDER=none` is the default; it gives deterministic match snapshot answers and rule-based commentary at zero provider usage cost. It should not be described as an LLM response. `AI_PROVIDER=google-genai` enables optional Spring AI provider calls with server-side credentials; provider pricing/quotas can change and are not part of the zero-cost guarantee. There is no response cache. Unsupported player facts, venues and match-winner predictions should be refused or returned as unavailable. No live LLM accuracy/cost benchmark is available. See the [AI evaluation report](docs/AI_EVALUATION.md).
 
-## Known limitations
+## What was built during the contest window
 
-The health endpoint is process liveness, not proof PostgreSQL is ready. Database-backed auth/domain/realtime/prediction/chat tests require Docker/Testcontainers. The API has no refresh-token or logout/revocation flow; access tokens expire after 15 minutes by default. Scoring covers a defined demo subset of cricket Laws. Chat moderation is deterministic and cannot reliably identify nuanced abuse; rate limiting and live fan-out are single-instance only. Multi-instance chat needs a shared broker and distributed limiter. Prediction realtime notifications are deferred; REST remains authoritative. Local Docker is the primary development setup; no public uptime is promised.
+The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 2 work is built solo in the contest window, the repo must be fresh after the brief unlocked on December 21, and the repository history is reviewed. This checkout's earliest commit is December 22, 2026 at 7:08 PM IST. The actual GitHub repository `created_at` timestamp could not be verified from this environment, so eligibility is conditional. The visible history records foundation, schema, authentication, scoring/simulator, realtime, predictions, chat, AI, frontend, security and QA work across December 22–24. AI coding assistance was used during this project; the participant must personally understand and explain the implementation and their own contribution in the walkthrough.
 
-## Documentation
+## Known limitations and submission blockers
 
-- [SRS](docs/SRS.md) · [HLD](docs/HLD.md) · [LLD](docs/LLD.md)
-- [Database design](docs/DATABASE_DESIGN.md) · [API contract](docs/API_CONTRACT.md)
-- [Traceability](docs/REQUIREMENTS_TRACEABILITY.md) · [Test strategy](docs/TEST_STRATEGY.md)
-- [Deployment strategy](docs/DEPLOYMENT_STRATEGY.md) · [Implementation plan](docs/IMPLEMENTATION_PLAN.md)
-- [Architecture decisions](docs/adr/)
+- No verified public HTTPS/WSS demo URL, persistent hosted PostgreSQL, uptime monitor, reboot recovery evidence, or service-availability commitment through January 31, 2027.
+- No root `LICENSE` file is present, so the public source does not state a reuse license; choose one only if you intend to grant those terms.
+- Hosting and any AI provider usage must stay within ₹0. No provider or cloud resources have been provisioned.
+- Current backend full verification after KL-011C and a new GitHub Actions run are pending.
+- 10/25/50 live load and resource measurements have not been executed; no results are invented.
+- App restart and database outage/recovery have no verified end-to-end operational run.
+- Live Gemini evaluation, caching/cost measurements and non-numeric hallucination rate are not established.
+- Manual screen-reader testing, security penetration testing and multi-instance operation remain out of scope/evidence gaps.
+
+## Contest checklist
+
+- [ ] Confirm participant registration/qualification, chosen Full Stack track/level and solo-work eligibility in the participant portal.
+- [ ] Compare this project against the exact private Round 2 brief unlocked for the participant; public sample briefs are not proof of alignment.
+- [ ] Verify actual GitHub repo creation date is after the December 21 brief unlock; do not rely on the first commit alone.
+- [ ] Publish/verify a public repository and public HTTPS/WSS demo.
+- [ ] Submit the repository, live link and short project description by December 26, 2026 at 11:59 PM IST.
+- [ ] Keep the demo available through January 31, 2027 and monitor/recover it.
+- [ ] Prepare to explain code, tests, tradeoffs, AI-assisted development and where deterministic rules are used instead of AI.
+
+Eligibility and availability are not claimed until the unchecked items have evidence.

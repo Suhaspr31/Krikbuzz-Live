@@ -121,6 +121,9 @@ test("reconnect replays missing delivery and benchmark validates one exact event
   assert.equal(summary.finalSequence, 12);
   assert.equal(summary.expectedEventsPerClient, 2);
   assert.equal(summary.clientsReceivingAtLeastOneEvent, 50);
+  assert.equal(summary.expectedFanoutFrames, 100);
+  assert.ok(summary.fanoutFramesPerSecond > 0);
+  assert.match(summary.resourceConsumption, /not measured/);
 });
 
 test("invalid CLI invocation exits nonzero with actionable diagnostics", () => {

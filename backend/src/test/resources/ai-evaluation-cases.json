@@ -1,0 +1,18 @@
+{
+  "ask": [
+    { "id": "score", "question": "What is the current score?", "source": "DETERMINISTIC", "contains": "River Club are 42 for 1 after 6.0 overs." },
+    { "id": "wickets", "question": "How many wickets have fallen?", "source": "DETERMINISTIC", "contains": "1 wickets have fallen" },
+    { "id": "overs", "question": "How many overs are completed?", "source": "DETERMINISTIC", "contains": "6.0 overs" },
+    { "id": "last-over", "question": "What happened in the last over?", "source": "DETERMINISTIC", "contains": "10 runs and 0 wickets" },
+    { "id": "player-stat-missing", "question": "How many runs did the player score?", "source": "FALLBACK", "contains": "not contain enough information" },
+    { "id": "venue-missing", "question": "What is the venue?", "source": "FALLBACK", "contains": "not contain enough information" },
+    { "id": "unsupported-prediction", "question": "Who will win this match?", "source": "FALLBACK", "contains": "not contain enough information" },
+    { "id": "target-missing", "question": "How many runs are needed to win?", "source": "FALLBACK", "contains": "not contain enough information" }
+  ],
+  "commentary": [
+    { "id": "wicket", "batterRuns": 0, "totalRuns": 0, "legal": true, "wicket": true, "dismissal": "BOWLED", "overComplete": true, "contains": "Wicket!", "alsoContains": "over is complete" },
+    { "id": "boundary", "batterRuns": 6, "totalRuns": 6, "legal": true, "wicket": false, "dismissal": null, "overComplete": false, "contains": "Six!", "alsoContains": null },
+    { "id": "extra", "batterRuns": 0, "totalRuns": 1, "legal": false, "wicket": false, "dismissal": null, "overComplete": false, "contains": "extra", "alsoContains": null },
+    { "id": "dot-ball", "batterRuns": 0, "totalRuns": 0, "legal": true, "wicket": false, "dismissal": null, "overComplete": false, "contains": "dot ball", "alsoContains": null }
+  ]
+}

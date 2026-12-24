@@ -354,6 +354,8 @@ export async function runBenchmark(options = {}) {
     const eventReceivers = spectators.filter(client => client.sequences.size > 0).length;
     if (eventReceivers !== values.clients) throw new Error(`only ${eventReceivers}/${values.clients} clients received an event`);
     const validLatencies = spectators.flatMap(client => client.latencies).sort((a, b) => a - b);
+    const elapsedMs = Number((process.hrtime.bigint() - started) / 1_000_000n);
+    const fanoutFrames = expected.length * values.clients;
     const summary = {
       success: true,
       clients: values.clients,
@@ -364,6 +366,8 @@ export async function runBenchmark(options = {}) {
       baselineSequence: baseline,
       finalSequence: finalTarget,
       expectedEventsPerClient: expected.length,
+      expectedFanoutFrames: fanoutFrames,
+      fanoutFramesPerSecond: elapsedMs > 0 ? Number((fanoutFrames * 1000 / elapsedMs).toFixed(2)) : null,
       clientSequenceGaps: 0,
       duplicateEvents: 0,
       invalidMessages: spectators.reduce((sum, client) => sum + client.invalidMessages, 0),
@@ -375,7 +379,8 @@ export async function runBenchmark(options = {}) {
         note: "createdAt precedes transaction commit; this is not commit-to-receipt latency",
       },
       commitToReceiptLatency: "unavailable; no commit timestamp is published",
-      elapsedMs: Number((process.hrtime.bigint() - started) / 1_000_000n),
+      resourceConsumption: "not measured; process and database CPU/RSS/pool metrics are not instrumented by this harness",
+      elapsedMs,
     };
     return { summary, spectators, latestRestSequence };
   } catch (failure) {

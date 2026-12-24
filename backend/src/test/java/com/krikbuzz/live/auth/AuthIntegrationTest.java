@@ -92,6 +92,8 @@ class AuthIntegrationTest {
         mvc.perform(post("/api/auth/login").contentType(MediaType.APPLICATION_JSON).content(loginBody(email(), "WrongPassword123!"))).andExpect(status().isUnauthorized()).andExpect(jsonPath("$.detail").value("Invalid email or password"));
     }
     @Test void expiredAndTamperedTokensAreRejected() throws Exception {
+        mvc.perform(post("/api/protected-test").header("Authorization", "Bearer not-a-jwt"))
+                .andExpect(status().isUnauthorized());
         String expired = token(UUID.randomUUID(), Instant.now().minusSeconds(120), Instant.now().minusSeconds(60), "FAN");
         mvc.perform(post("/api/protected-test").header("Authorization", "Bearer " + expired)).andExpect(status().isUnauthorized());
         String[] parts = expired.split("\\.");

@@ -8,6 +8,7 @@ import java.util.Optional;
 public class DeterministicMatchAnswers {
     public Optional<String> answer(MatchSnapshot snapshot, String question) {
         String q = question.toLowerCase(Locale.ROOT);
+        if (q.contains("player") || q.contains("batter") || q.contains("bowler") || q.contains("captain")) return Optional.empty();
         if (q.contains("last over") || q.contains("latest over")) return lastOver(snapshot);
         if (q.contains("run rate") || q.contains("scoring rate")) {
             return Optional.of(snapshot.battingTeam() == null ? "A current innings and run rate are not available yet."
@@ -17,6 +18,10 @@ public class DeterministicMatchAnswers {
                 : Optional.of(snapshot.wickets() + " wickets have fallen in " + snapshot.battingTeam() + "'s current innings.");
         if (q.contains("who is batting") || q.contains("batting team")) return snapshot.battingTeam() == null ? Optional.empty()
                 : Optional.of(snapshot.battingTeam() + " are batting in innings " + snapshot.innings() + ".");
+        if (q.contains("current over") || q.contains("overs completed") || q.contains("how many overs")) {
+            return snapshot.battingTeam() == null ? Optional.empty()
+                    : Optional.of("The current innings is at " + snapshot.overs() + "." + snapshot.balls() + " overs.");
+        }
         if (q.contains("score") || q.contains("runs")) {
             if (q.contains("need") || q.contains("required to win") || q.contains("to win")) {
                 if (snapshot.target() == null) return Optional.empty();
