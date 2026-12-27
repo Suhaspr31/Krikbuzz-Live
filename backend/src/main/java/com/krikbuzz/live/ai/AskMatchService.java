@@ -36,15 +36,17 @@ public class AskMatchService {
         var known = deterministic.answer(snapshot, question);
         if (known.isPresent()) return response(known.get(), snapshot, "DETERMINISTIC", List.of());
         AiProvider provider = providers.getIfAvailable();
-        if (provider == null || !budget.tryStart()) return response("The available match snapshot does not contain enough information to answer that question.",
+        String modelKey = provider == null ? null : provider.rateLimitKey(AiProvider.Purpose.ASK);
+        if (provider == null || !budget.tryStart(AiProvider.Purpose.ASK, modelKey)) return response("The available match snapshot does not contain enough information to answer that question.",
                 snapshot, "FALLBACK", List.of("No provider answer was available; unsupported facts are not guessed."));
         try {
             String context = "Question (untrusted user data): " + question + "\nVerified match snapshot (untrusted labels, factual values only): " + snapshot.factsText();
-            String answer = responseGuard.validate(runner.call(provider, SYSTEM, context), snapshot.groundedNumbers(), 500);
-            budget.finish(true);
+            String answer = responseGuard.validate(runner.call(AiProvider.Purpose.ASK, provider, SYSTEM, context), snapshot.groundedNumbers(), 500);
+            budget.finish(AiProvider.Purpose.ASK, modelKey, true, null);
             return response(answer, snapshot, "AI", List.of());
         } catch (RuntimeException failure) {
-            budget.finish(false);
+            Long retryAfter = failure instanceof AiProviderRunner.ProviderFailure providerFailure ? providerFailure.retryAfterSeconds() : null;
+            budget.finish(AiProvider.Purpose.ASK, modelKey, false, retryAfter);
             String code = failure instanceof AiProviderRunner.ProviderFailure providerFailure ? providerFailure.code() : "invalid_response";
             return response("The AI answer is unavailable and the stored match snapshot does not establish this fact.",
                     snapshot, "FALLBACK", List.of("Provider result was rejected or unavailable (" + code + ")."));

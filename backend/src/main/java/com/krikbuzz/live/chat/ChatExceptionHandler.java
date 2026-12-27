@@ -20,6 +20,13 @@ public class ChatExceptionHandler {
         return ProblemDetail.forStatusAndDetail(HttpStatus.UNPROCESSABLE_ENTITY, error.getMessage());
     }
 
+    @ExceptionHandler(ChatExceptions.ModerationUnavailable.class)
+    ResponseEntity<ProblemDetail> moderationUnavailable(ChatExceptions.ModerationUnavailable error) {
+        ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.SERVICE_UNAVAILABLE, error.getMessage());
+        return ResponseEntity.status(HttpStatus.SERVICE_UNAVAILABLE)
+                .header(HttpHeaders.RETRY_AFTER, Long.toString(error.retryAfterSeconds())).body(detail);
+    }
+
     @ExceptionHandler(ChatExceptions.RateLimited.class)
     ResponseEntity<ProblemDetail> rateLimited(ChatExceptions.RateLimited error) {
         ProblemDetail detail = ProblemDetail.forStatusAndDetail(HttpStatus.TOO_MANY_REQUESTS, error.getMessage());

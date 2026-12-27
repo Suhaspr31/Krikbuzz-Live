@@ -48,6 +48,48 @@ class AiSafetyTest {
         assertThat(budget.tryStart()).isTrue();
     }
 
+    @Test void budgetHonorsRetryAfterWithBoundedNoStormCooldown() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AiCallBudget budget = new AiCallBudget(20, Duration.ofSeconds(30), clock);
+        assertThat(budget.tryStart()).isTrue();
+        budget.finish(false, 17L);
+        assertThat(budget.retryAfterSeconds()).isEqualTo(17L);
+        clock.advance(16);
+        assertThat(budget.tryStart()).isFalse();
+        assertThat(budget.retryAfterSeconds()).isEqualTo(1L);
+        clock.advance(1);
+        assertThat(budget.tryStart()).isTrue();
+        assertThat(budget.retryAfterSeconds()).isNull();
+        budget.finish(false, 7_200L);
+        clock.advance(3_600);
+        assertThat(budget.tryStart()).isTrue(); // Retry-After is bounded to one hour.
+    }
+
+    @Test void commentaryReservationLeavesGenerationCapacityForAskAndModerationUsesItsOwnModelBudget() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AiCallBudget budget = new AiCallBudget(3, 2, 1, 2, Duration.ofSeconds(30), clock);
+        assertThat(budget.tryStart(AiProvider.Purpose.COMMENTARY, "openai/gpt-oss-20b")).isTrue();
+        budget.finish(AiProvider.Purpose.COMMENTARY, "openai/gpt-oss-20b", true, null);
+        assertThat(budget.tryStart(AiProvider.Purpose.COMMENTARY, "openai/gpt-oss-20b")).isTrue();
+        budget.finish(AiProvider.Purpose.COMMENTARY, "openai/gpt-oss-20b", true, null);
+        assertThat(budget.tryStart(AiProvider.Purpose.COMMENTARY, "openai/gpt-oss-20b")).isFalse();
+        assertThat(budget.tryStart(AiProvider.Purpose.ASK, "openai/gpt-oss-20b")).isTrue();
+        budget.finish(AiProvider.Purpose.ASK, "openai/gpt-oss-20b", true, null);
+        assertThat(budget.tryStart(AiProvider.Purpose.MODERATION, "openai/gpt-oss-safeguard-20b")).isTrue();
+    }
+
+    @Test void retryAfterCooldownIsScopedToTheRateLimitedGroqModel() {
+        MutableClock clock = new MutableClock(Instant.parse("2026-01-01T00:00:00Z"));
+        AiCallBudget budget = new AiCallBudget(20, Duration.ofSeconds(30), clock);
+        String generationModel = "openai/gpt-oss-20b";
+        String moderationModel = "openai/gpt-oss-safeguard-20b";
+        assertThat(budget.tryStart(AiProvider.Purpose.ASK, generationModel)).isTrue();
+        budget.finish(AiProvider.Purpose.ASK, generationModel, false, 17L);
+        assertThat(budget.tryStart(AiProvider.Purpose.COMMENTARY, generationModel)).isFalse();
+        assertThat(budget.retryAfterSeconds(AiProvider.Purpose.ASK, generationModel)).isEqualTo(17L);
+        assertThat(budget.tryStart(AiProvider.Purpose.MODERATION, moderationModel)).isTrue();
+    }
+
     @Test void budgetAllowsOnlyOneConcurrentWinner() throws Exception {
         AiCallBudget budget = new AiCallBudget(20, Duration.ofSeconds(30), Clock.systemUTC());
         java.util.concurrent.CountDownLatch ready = new java.util.concurrent.CountDownLatch(12);

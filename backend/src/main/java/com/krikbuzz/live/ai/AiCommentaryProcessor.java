@@ -21,14 +21,18 @@ public class AiCommentaryProcessor {
     private final String model;
     public AiCommentaryProcessor(DeliveryContextBuilder contexts, DeterministicFallbackService fallback, AiCommentaryStore store,
                                  ObjectProvider<AiProvider> providers, AiCallBudget budget, AiProviderRunner runner,
-                                 AiResponseGuard guard, @Value("${spring.ai.google.genai.chat.model:gemini-2.5-flash-lite}") String model) {
+                                 AiResponseGuard guard, @Value("${app.ai.provider:none}") String provider,
+                                 @Value("${spring.ai.google.genai.chat.model:gemini-3.5-flash-lite}") String googleModel,
+                                 @Value("${GROQ_MODEL:openai/gpt-oss-20b}") String groqModel) {
         this.contexts = contexts; this.fallback = fallback; this.store = store; this.providers = providers;
-        this.budget = budget; this.runner = runner; this.guard = guard; this.model = model;
+        this.budget = budget; this.runner = runner; this.guard = guard;
+        this.model = "groq".equals(provider) ? groqModel : googleModel;
     }
     public void process(UUID deliveryId) {
         DeliveryContext context = contexts.byId(deliveryId);
         AiProvider provider = providers.getIfAvailable();
-        if (provider == null || !budget.tryStart()) {
+        String modelKey = provider == null ? null : provider.rateLimitKey(AiProvider.Purpose.COMMENTARY);
+        if (provider == null || !budget.tryStart(AiProvider.Purpose.COMMENTARY, modelKey)) {
             store.ready(deliveryId, fallback.commentary(context), "FALLBACK", null, provider == null ? null : "budget_or_cooldown");
             return;
         }
@@ -37,11 +41,12 @@ public class AiCommentaryProcessor {
                     + ", over=" + (context.over() + 1) + ", physicalBall=" + context.ball() + ", batterRuns=" + context.batterRuns()
                     + ", totalRuns=" + context.totalRuns() + ", legal=" + context.legal() + ", wicket=" + context.wicket()
                     + ", dismissal=" + context.dismissal() + ", overComplete=" + context.overComplete() + ".";
-            String text = guard.validate(runner.call(provider, SYSTEM, input), Set.of(), 240);
-            budget.finish(true);
+            String text = guard.validate(runner.call(AiProvider.Purpose.COMMENTARY, provider, SYSTEM, input), Set.of(), 240);
+            budget.finish(AiProvider.Purpose.COMMENTARY, modelKey, true, null);
             store.ready(deliveryId, text, "AI", model, null);
         } catch (RuntimeException failure) {
-            budget.finish(false);
+            Long retryAfter = failure instanceof AiProviderRunner.ProviderFailure providerFailure ? providerFailure.retryAfterSeconds() : null;
+            budget.finish(AiProvider.Purpose.COMMENTARY, modelKey, false, retryAfter);
             String code = failure instanceof AiProviderRunner.ProviderFailure providerFailure ? providerFailure.code() : "invalid_response";
             store.ready(deliveryId, fallback.commentary(context), "FALLBACK", model, code);
         }

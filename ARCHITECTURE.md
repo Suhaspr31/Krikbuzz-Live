@@ -20,7 +20,8 @@ flowchart LR
   Ask --> PG
   Match --> Outbox[Transactional outbox]
   Outbox --> WS
-  Ask -. optional Spring AI provider .-> Gemini[Google GenAI]
+  Ask -. optional provider .-> Gemini[Google GenAI via Spring AI]
+  Ask -. optional provider .-> Groq[Groq OpenAI-compatible API]
 ```
 
 ## Backend modules
@@ -34,7 +35,9 @@ flowchart LR
 
 ## AI modes and trust boundaries
 
-`AI_PROVIDER=none` is the default and uses deterministic no-key behavior. `AI_PROVIDER=google-genai` selects the optional Spring AI Gemini adapter and requires an externally supplied API key. The provider path has not been validated with a live model key in this repository evidence; do not represent fallback responses as LLM output. User questions and labels from match data are treated as untrusted input. The provider has no application tools or write access. Scores and scoring decisions never depend on AI.
+`AI_PROVIDER=none` is the default and uses deterministic no-key behavior. `AI_PROVIDER=google-genai` selects the Spring AI Gemini adapter; `AI_PROVIDER=groq` selects the Groq OpenAI-compatible adapter. Both require an externally supplied server-side API key. Current Groq model selection separates generation (`GROQ_MODEL`) from safety moderation (`GROQ_MODERATION_MODEL`). The repository verifies provider behavior with local HTTP and mocked integration tests; it has not made a live Groq request or measured live quota. Do not represent fallback responses as LLM output. User questions, chat text and labels from match data are treated as untrusted input. The provider has no application tools or write access. Scores and scoring decisions never depend on AI.
+
+Commentary is queued after the delivery transaction commits and processed asynchronously, so provider latency cannot delay scoring or WebSocket fan-out. Calls have per-purpose budgets and per-model rolling caps/cooldowns; a Groq `Retry-After` applies to the model that returned 429. Default application caps are 10 commentary, 5 Ask, and 20 moderation calls per hour, with a separate 20/hour cap for each model. At the three-second simulator cadence this cannot produce LLM commentary for every ball; deterministic commentary is the explicit overflow path. AI moderation is opt-in with `AI_CHAT_MODERATION_ENABLED=true`. Its policy requires strict JSON with a violation bit, category, and rationale; rejection returns 422, while unavailable or invalid moderation fails closed with 503 before persistence or broadcast.
 
 ## Persistence and failure handling
 
