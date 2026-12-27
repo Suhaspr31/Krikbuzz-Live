@@ -14,6 +14,8 @@ The VM requires Docker Compose and should fit PostgreSQL, Java 25, Caddy, and Ng
 
 `infra/production/compose.yml` sets `DEMO_SIMULATOR_ENABLED=true` and `OUTBOX_DISPATCHER_ENABLED=true`. The simulator bootstraps the demo identities idempotently and continues creating deliveries without browser clients. Outbox delivery resumes from the database after a restart. The match WebSocket accepts a sequence cursor and replays persisted delivery events from PostgreSQL after a reconnect. PostgreSQL, backend `/api/health`, and frontend have Docker health checks. The app waits for PostgreSQL readiness before starting; systemd and Docker restart policies cover VM and container restarts.
 
+Active-over simulation uses a 3-second delivery interval. At each upcoming-over boundary, the simulator pauses for an 18-second prediction window (`PREDICTION_WINDOW_SECONDS`, constrained to 15–20 seconds), then resumes the same 3-second cadence. The public read-only `/api/matches/{matchId}/prediction-window` response drives the UI countdown; prediction writes still validate the deadline while holding the match row lock. This adds roughly 18 seconds per over and is intentionally visible to fans.
+
 Host and JVM timezone are UTC, as are Hibernate/JDBC. Final deadline in UTC is **2027-02-01 18:29 UTC**. Verify NTP/time synchronization on the VM and check the UTC clock before deployment.
 
 ## Deployment steps (after VM/domain authorization)

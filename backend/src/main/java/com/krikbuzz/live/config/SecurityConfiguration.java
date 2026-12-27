@@ -23,7 +23,7 @@ public class SecurityConfiguration {
                         .requestMatchers(HttpMethod.GET, "/ws", "/ws/chat").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/auth/signup", "/api/auth/login").permitAll()
                         .requestMatchers(HttpMethod.GET, "/api/matches", "/api/matches/*", "/api/matches/*/balls").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/api/matches/*/chat").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/api/matches/*/chat", "/api/matches/*/prediction-window").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/matches/*/chat").hasAnyRole("FAN", "ADMIN")
                         .requestMatchers(HttpMethod.GET, "/api/matches/*/commentary").permitAll()
                         .requestMatchers(HttpMethod.POST, "/api/matches/*/ask").hasAnyRole("FAN", "ADMIN")

@@ -32,7 +32,7 @@ public class MatchContextBuilder {
                 null, 0, 0, 0, BigDecimal.ZERO, null, sequence, Instant.now(), List.of());
         List<DeliveryFact> recent = jdbc.query("select d.seq,c.cycle_number,i.innings_number,d.over_number,d.delivery_in_over,d.total_runs,d.batter_runs,d.legal_delivery,d.wicket,d.dismissal_type " +
                         "from delivery_record d join match_cycle c on c.id=d.cycle_id join innings_state i on i.id=d.innings_id " +
-                        "where d.match_id=? and d.cycle_id=? and d.innings_id=? order by d.seq desc limit 12",
+                        "where d.match_id=? and d.cycle_id=? and d.innings_id=? order by d.seq",
                 (rs, row) -> new DeliveryFact(rs.getLong("seq"), rs.getInt("cycle_number"), rs.getInt("innings_number"),
                         rs.getInt("over_number"), rs.getInt("delivery_in_over"), rs.getInt("total_runs"), rs.getInt("batter_runs"),
                         rs.getBoolean("legal_delivery"), rs.getBoolean("wicket"), rs.getString("dismissal_type")),

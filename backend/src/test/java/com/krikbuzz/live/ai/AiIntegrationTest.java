@@ -60,6 +60,7 @@ class AiIntegrationTest {
     @Autowired AiCommentaryCoordinator coordinator;
     @Autowired JdbcTemplate jdbc;
     @Autowired ApplicationContext context;
+    @Autowired MatchContextBuilder contexts;
 
     @Test void recurringRecoverySchedulerIsDisabledForTestcontainerContext() {
         assertThat(context.getBeansOfType(AiCommentaryRecoveryScheduler.class)).isEmpty();
@@ -88,11 +89,49 @@ class AiIntegrationTest {
                 .andExpect(status().isUnauthorized());
     }
 
+    @Test void askReadsHistoricalOversFromTheCurrentInningsAndDoesNotInventMissingOvers() throws Exception {
+        Fixture fixture = fixture("River History Club", "Hill History Club");
+        transactions.executeWithoutResult(status -> {
+            for (int index = 0; index < 60; index++) {
+                int over = index / 6;
+                int ball = index % 6 + 1;
+                jdbc.update("insert into delivery_record(id,match_id,cycle_id,innings_id,seq,over_number,delivery_in_over," +
+                                "batter_runs,total_runs,legal_delivery,wicket) values (?,?,?,?,?,?,?,?,?,true,false)",
+                        UUID.randomUUID(), fixture.match().getId(), fixture.cycle().getId(), fixture.innings().getId(),
+                        (long) index + 1, over, (short) ball, (short) 1, (short) 1);
+            }
+            jdbc.update("update innings_state set runs=60,legal_balls=60,status='LIVE' where id=?", fixture.innings().getId());
+        });
+
+        assertThat(contexts.snapshot(fixture.match().getId()).recentDeliveries()).hasSize(60);
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"How many runs were scored in over 5?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("Over 5 has 6 total team runs recorded."))
+                .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What happened in the 10th over?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("Over 10: 6 runs, 0 wickets, 0 batter boundaries across 6 deliveries (1, 1, 1, 1, 1, 1)."));
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What was the score after over 10?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("River History Club were 60 for 0 after over 10."));
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"What happened in the 11th over?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("No deliveries are recorded for over 11 in the current innings."));
+    }
+
     private Fixture fixture() {
+        return fixture("River Club", "Hill Club");
+    }
+
+    private Fixture fixture(String homeName, String awayName) {
         String id = UUID.randomUUID().toString().replace("-", "").substring(0, 8);
         return transactions.execute(status -> {
-            Team home = teams.saveAndFlush(new Team("River Club", "RV" + id));
-            Team away = teams.saveAndFlush(new Team("Hill Club", "HL" + id));
+            Team home = teams.saveAndFlush(new Team(homeName, "RV" + id));
+            Team away = teams.saveAndFlush(new Team(awayName, "HL" + id));
             CricketMatch match = matches.saveAndFlush(new CricketMatch("ai-" + id, home, away));
             MatchCycle cycle = cycles.saveAndFlush(new MatchCycle(match, 1));
             InningsState inningsState = innings.saveAndFlush(new InningsState(cycle, (short) 1, home, away));

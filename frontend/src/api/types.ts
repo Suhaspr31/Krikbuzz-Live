@@ -21,6 +21,10 @@ export interface Prediction {
   id: string; matchId: string; cycle: number; innings: number; over: number; bucket: PredictionBucket
   createdAt: string; state: 'OPEN' | 'SETTLED' | 'VOID'; points: number | null; actualBucket: PredictionBucket | null
 }
+export interface PredictionWindow {
+  matchId: string; cycle: number; innings: number; over: number; opensAt: string | null; closesAt: string | null
+  open: boolean; secondsRemaining: number; status: 'OPEN' | 'OVER_ALREADY_STARTED' | 'OVER_IN_PROGRESS' | 'WINDOW_EXPIRED' | 'NO_ACTIVE_INNINGS'
+}
 export type PredictionBucket = '0-5' | '6-10' | '11+'
 export interface LeaderboardEntry {
   rank: number; userId: string; name: string; points: number; predictionCount: number

@@ -11,7 +11,6 @@ import com.krikbuzz.live.domain.PredictionState;
 import com.krikbuzz.live.match.MatchScoringService;
 import com.krikbuzz.live.persistence.AppUserRepository;
 import com.krikbuzz.live.persistence.CricketMatchRepository;
-import com.krikbuzz.live.persistence.DeliveryRecordRepository;
 import com.krikbuzz.live.persistence.InningsStateRepository;
 import com.krikbuzz.live.persistence.MatchCycleRepository;
 import com.krikbuzz.live.persistence.PredictionRepository;
@@ -26,21 +25,22 @@ public class PredictionService {
     private final CricketMatchRepository matches;
     private final MatchCycleRepository cycles;
     private final InningsStateRepository innings;
-    private final DeliveryRecordRepository deliveries;
     private final PredictionRepository predictions;
     private final AppUserRepository users;
     private final JdbcTemplate jdbc;
+    private final PredictionWindowService windows;
 
     public PredictionService(CricketMatchRepository matches, MatchCycleRepository cycles,
-                             InningsStateRepository innings, DeliveryRecordRepository deliveries,
-                             PredictionRepository predictions, AppUserRepository users, JdbcTemplate jdbc) {
+                             InningsStateRepository innings, PredictionRepository predictions,
+                             AppUserRepository users, JdbcTemplate jdbc,
+                             PredictionWindowService windows) {
         this.matches = matches;
         this.cycles = cycles;
         this.innings = innings;
-        this.deliveries = deliveries;
         this.predictions = predictions;
         this.users = users;
         this.jdbc = jdbc;
+        this.windows = windows;
     }
 
     @Transactional
@@ -66,9 +66,8 @@ public class PredictionService {
             throw new PredictionConflictException("The target innings is already complete");
         }
         int currentOver = current.getLegalBalls() / 6;
-        if (request.over() < currentOver ||
-                (request.over() == currentOver && deliveries.existsByInningsIdAndOverNumber(current.getId(), request.over()))) {
-            throw new PredictionConflictException("Predictions close when the first delivery of the target over is committed");
+        if (request.over() < currentOver || (request.over() == currentOver && !windows.current(matchId).open())) {
+            throw new PredictionConflictException("The current-over prediction window is closed");
         }
 
         AppUser user = users.findById(userId).orElseThrow(() -> new PredictionConflictException("Authenticated user no longer exists"));

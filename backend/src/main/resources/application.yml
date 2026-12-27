@@ -35,7 +35,7 @@ spring:
 demo:
   simulator:
     enabled: ${DEMO_SIMULATOR_ENABLED:true}
-    interval-ms: ${DEMO_SIMULATOR_INTERVAL_MS:1500}
+    interval-ms: ${DEMO_SIMULATOR_INTERVAL_MS:3000}
 management:
   endpoints:
     web:
@@ -47,6 +47,8 @@ management:
 server:
   port: ${SERVER_PORT:${PORT:8080}}
 app:
+  prediction:
+    window-seconds: ${PREDICTION_WINDOW_SECONDS:18}
   ai:
     provider: ${AI_PROVIDER:none}
     commentary-enabled: ${AI_COMMENTARY_ENABLED:true}

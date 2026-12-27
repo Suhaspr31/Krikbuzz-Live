@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type FormEvent } from 'react'
 import { api, ApiError } from '../api/client'
-import type { AskResponse, AuthResponse, BallEvent, ChatPage, MatchSummary, Prediction, PredictionBucket } from '../api/types'
+import type { AskResponse, AuthResponse, BallEvent, ChatPage, MatchSummary, Prediction, PredictionBucket, PredictionWindow } from '../api/types'
 import { useBallFeed, type BallSeed, type SocketState } from '../realtime/useBallFeed'
 import { useChatStream } from '../realtime/useChatStream'
 import { loadMatchBootstrap } from './match-bootstrap.mjs'
@@ -119,6 +119,9 @@ function CommentaryPanel({ state }: { state: Load<Awaited<ReturnType<typeof api.
 
 function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionExpired }: { match: MatchSummary; latestBalls: BallEvent[]; token: string | null; role: string | null; onLogin: () => void; onSessionExpired: () => void }) {
   const [rowState, setRowState] = useState<{ key: string; rows: Prediction[] } | null>(null)
+  const [windowState, setWindowState] = useState<PredictionWindow | null>(null)
+  const [windowError, setWindowError] = useState(false)
+  const [now, setNow] = useState<number | null>(null)
   const [loadedKey, setLoadedKey] = useState('')
   const [sending, setSending] = useState(false)
   const [choice, setChoice] = useState<PredictionBucket | null>(null)
@@ -128,6 +131,20 @@ function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionEx
   const rows = rowState?.key === key ? rowState.rows : []
   const loading = Boolean(key && loadedKey !== key)
   useEffect(() => {
+    let active = true
+    const load = async () => {
+      try { const value = await api.predictionWindow(match.id); if (active) { setWindowState(value); setWindowError(false) } }
+      catch { if (active) setWindowError(true) }
+    }
+    void load()
+    const timer = window.setInterval(() => { if (document.visibilityState === 'visible') void load() }, 3000)
+    return () => { active = false; window.clearInterval(timer) }
+  }, [match.id])
+  useEffect(() => {
+    const timer = window.setInterval(() => setNow(Date.now()), 1000)
+    return () => window.clearInterval(timer)
+  }, [])
+  useEffect(() => {
     if (!token || role !== 'FAN') return
     let active = true
     const requestKey = `${match.id}:${token}`
@@ -136,7 +153,12 @@ function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionEx
   }, [match.id, token, role, onSessionExpired])
   const current = rows.find((row) => row.cycle === match.cycle && row.innings === match.innings && row.over === match.overs)
   const started = latestBalls.some((ball) => ball.over === match.overs)
+  const windowMatches = windowState?.cycle === match.cycle && windowState.innings === match.innings && windowState.over === match.overs
+  const secondsRemaining = windowState?.closesAt
+    ? now === null ? windowState.secondsRemaining : Math.max(0, Math.ceil((Date.parse(windowState.closesAt) - now) / 1000))
+    : 0
   const canVote = role === 'FAN' && !current && !started && match.innings > 0 && match.status !== 'COMPLETE'
+    && windowState?.open === true && windowMatches && secondsRemaining > 0
   const submit = async () => {
     if (!token || !choice || sending || !canVote) return
     setSending(true); setError(''); setNotice('')
@@ -147,7 +169,8 @@ function PredictionPanel({ match, latestBalls, token, role, onLogin, onSessionEx
     finally { setSending(false) }
   }
   return <section className="panel feature-panel"><div className="panel-title"><div><p className="eyebrow">KL-007</p><h2>Predict the over</h2></div><span className="pill">No stakes · points only</span></div>
-    <p className="lead-copy">Choose the total team runs for over {match.overs + 1}. The server closes the choice when its first delivery is committed.</p>
+    <p className="lead-copy">Choose the total team runs for over {match.overs + 1}. The server opens an 18-second window before the next over and closes it at the deadline or when that over's first delivery is committed.</p>
+    <p className="prediction-window" role="status" aria-live="polite">{canVote ? `Prediction window open for Over ${match.overs + 1} · closes in ${secondsRemaining}s.` : windowError ? 'Prediction status is temporarily unavailable.' : windowState?.status === 'OVER_IN_PROGRESS' ? 'The current over is underway. The next window opens after it finishes.' : windowState?.status === 'WINDOW_EXPIRED' ? 'The prediction window for this over has closed.' : windowState?.status === 'OVER_ALREADY_STARTED' ? 'This over has started; predictions are closed.' : 'Checking the next prediction window…'}</p>
     {!token ? <Gate onLogin={onLogin} text="Sign in as a fan to submit a prediction."/> : role !== 'FAN' ? <p className="muted">Prediction submissions are available to FAN accounts.</p> : null}
     {loading ? <div className="skeleton line"/> : current ? <div className="prediction-result"><span className="prediction-state">{current.state}</span><strong>Over {current.over + 1}: {current.bucket}</strong><span>{current.state === 'SETTLED' ? `${current.points ?? 0} points · actual ${current.actualBucket ?? 'unavailable'}` : current.state === 'VOID' ? 'This over did not start.' : 'Awaiting settlement'}</span></div> : canVote ? <><fieldset className="choice-row"><legend className="sr-only">Choose a runs bucket</legend>{(['0-5', '6-10', '11+'] as PredictionBucket[]).map((bucket) => <label className={`choice ${choice === bucket ? 'active' : ''}`} key={bucket}><input type="radio" name="prediction-bucket" value={bucket} checked={choice === bucket} onChange={() => setChoice(bucket)}/><strong>{bucket}</strong><span>runs</span></label>)}</fieldset><button className="primary-button" disabled={!choice || sending} onClick={() => void submit()}>{sending ? 'Submitting…' : 'Submit prediction'}</button></> : <Empty title={started ? 'This over is closed' : 'No prediction open'} detail={started ? 'The first delivery has already been recorded.' : 'The match has no open over to predict right now.'}/>}
     {notice && <p className="success-note" role="status">{notice}</p>}{error && <p className="inline-error" role="alert">{error}</p>}

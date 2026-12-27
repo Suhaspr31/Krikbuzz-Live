@@ -19,9 +19,16 @@ import java.util.UUID;
 public class PredictionController {
     private final PredictionService predictions;
     private final LeaderboardQueryService leaderboard;
-    public PredictionController(PredictionService predictions, LeaderboardQueryService leaderboard) {
+    private final PredictionWindowService windows;
+    public PredictionController(PredictionService predictions, LeaderboardQueryService leaderboard, PredictionWindowService windows) {
         this.predictions = predictions;
         this.leaderboard = leaderboard;
+        this.windows = windows;
+    }
+
+    @GetMapping("/prediction-window")
+    public PredictionWindow predictionWindow(@PathVariable String matchId) {
+        return windows.current(matchId);
     }
 
     @PostMapping("/predictions")

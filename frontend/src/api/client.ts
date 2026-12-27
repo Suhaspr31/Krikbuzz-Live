@@ -1,6 +1,6 @@
 import type {
   AskResponse, AuthResponse, BallPage, ChatMessage, ChatPage, CommentaryPage,
-  Leaderboard, MatchSummary, MyLeaderboard, Prediction, PredictionBucket,
+  Leaderboard, MatchSummary, MyLeaderboard, Prediction, PredictionBucket, PredictionWindow,
 } from './types'
 
 const base = (import.meta.env.VITE_API_BASE_URL ?? '').replace(/\/$/, '')
@@ -49,6 +49,7 @@ export const api = {
     `/api/matches/${encodeURIComponent(id)}/chat?limit=50${before == null ? '' : `&before=${before}`}`),
   sendChat: (id: string, text: string, token: string) => post<ChatMessage>(`/api/matches/${encodeURIComponent(id)}/chat`, { text }, token),
   myPredictions: (id: string, token: string) => request<Prediction[]>(`/api/matches/${encodeURIComponent(id)}/predictions/me`, {}, token),
+  predictionWindow: (id: string) => request<PredictionWindow>(`/api/matches/${encodeURIComponent(id)}/prediction-window`),
   predict: (id: string, token: string, choice: { cycle: number; innings: number; over: number; bucket: PredictionBucket }) =>
     post<Prediction>(`/api/matches/${encodeURIComponent(id)}/predictions`, choice, token),
   leaderboard: (id: string, token: string) => request<Leaderboard>(`/api/matches/${encodeURIComponent(id)}/leaderboard?page=0&size=50`, {}, token),

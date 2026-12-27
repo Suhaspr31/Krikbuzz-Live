@@ -55,6 +55,7 @@ class PredictionIntegrationTest {
     @Autowired MockMvc mvc;
     @Autowired JwtEncoder jwtEncoder;
     @Autowired PredictionService predictionService;
+    @Autowired PredictionWindowService predictionWindows;
     @Autowired PredictionSettlementService settlement;
     @Autowired LeaderboardQueryService leaderboards;
     @Autowired AppUserRepository users;
@@ -93,6 +94,77 @@ class PredictionIntegrationTest {
         mvc.perform(post(path(f, "/predictions")).header("Authorization", bearer(admin))
                         .contentType(MediaType.APPLICATION_JSON).content(requestJson(f.cycleNumber(), 1, 0, "0-5")))
                 .andExpect(status().isForbidden());
+    }
+
+    @Test void predictionWindowIsReportedPubliclyAndClosesOnTheFirstCommittedDelivery() throws Exception {
+        Fixture f = fixture();
+        PredictionWindow open = predictionWindows.current(f.matchId());
+        assertThat(open.open()).isTrue();
+        assertThat(open.over()).isZero();
+        assertThat(java.time.Duration.between(open.opensAt(), open.closesAt()).getSeconds()).isEqualTo(18);
+        mvc.perform(get(path(f, "/prediction-window")))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.open").value(true))
+                .andExpect(jsonPath("$.over").value(0)).andExpect(jsonPath("$.status").value("OPEN"));
+
+        appendDelivery(f, 0, 1, true, (short)1, (short)0, (short)0, false);
+        PredictionWindow closed = predictionWindows.current(f.matchId());
+        assertThat(closed.open()).isFalse();
+        assertThat(closed.status()).isEqualTo("OVER_IN_PROGRESS");
+        assertThatThrownBy(() -> submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5))
+                .isInstanceOf(PredictionConflictException.class).hasMessageContaining("window is closed");
+    }
+
+    @Test void rapidDeliveriesCloseTheCurrentWindowAndOpenTheNextOnlyAtTheOverBoundary() {
+        Fixture f = fixture();
+        for (int ball = 1; ball <= 5; ball++) {
+            appendDelivery(f, 0, ball, true, (short)1, (short)0, (short)0, false);
+        }
+        assertThat(predictionWindows.current(f.matchId()).status()).isEqualTo("OVER_IN_PROGRESS");
+        appendDelivery(f, 0, 6, true, (short)1, (short)0, (short)0, false);
+        PredictionWindow nextOver = predictionWindows.current(f.matchId());
+        assertThat(nextOver.open()).isTrue();
+        assertThat(nextOver.over()).isEqualTo(1);
+        assertThat(nextOver.cycle()).isEqualTo(f.cycleNumber());
+        assertThat(nextOver.innings()).isEqualTo(1);
+    }
+
+    @Test void expiredDeadlineCannotBeOverriddenByARequestThatArrivesLate() {
+        Fixture f = fixture();
+        jdbc.update("update innings_state set created_at=now() - interval '19 seconds' where id=?", f.inningsId());
+        assertThat(predictionWindows.current(f.matchId()).status()).isEqualTo("WINDOW_EXPIRED");
+        assertThatThrownBy(() -> submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5))
+                .isInstanceOf(PredictionConflictException.class).hasMessageContaining("window is closed");
+    }
+
+    @Test void leaderboardReturnsStableEmptyAndZeroPointUserStateBeforeAnyPrediction() {
+        Fixture f = fixture();
+        LeaderboardResponse publicBoard = leaderboards.page(f.matchId(), 0, 10);
+        assertThat(publicBoard.totalEntries()).isZero();
+        assertThat(publicBoard.entries()).isEmpty();
+        LeaderboardMeResponse mine = leaderboards.me(f.matchId(), f.userId());
+        assertThat(mine.userId()).isEqualTo(f.userId());
+        assertThat(mine.rank()).isNull();
+        assertThat(mine.points()).isZero();
+        assertThat(mine.predictionCount()).isZero();
+        assertThat(mine.settledCount()).isZero();
+    }
+
+    @Test void leaderboardIncludesMultipleUnsettledPredictorsWithZeroAwardsAndOmitsNonPredictors() {
+        Fixture f = fixture();
+        submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5);
+        submit(f, f.otherUserId(), 1, PredictionBucket.RUNS_6_10);
+        UUID noPredictionUser = user(UserRole.FAN);
+        LeaderboardResponse board = leaderboards.page(f.matchId(), 0, 10);
+        assertThat(board.totalEntries()).isEqualTo(2);
+        assertThat(board.entries()).extracting(LeaderboardEntry::points).containsOnly(0);
+        List<UUID> rankOrder = board.entries().stream().map(LeaderboardEntry::userId).toList();
+        assertThat(rankOrder).containsExactlyInAnyOrder(f.userId(), f.otherUserId());
+        assertThat(leaderboards.page(f.matchId(), 0, 10).entries()).extracting(LeaderboardEntry::userId)
+                .containsExactlyElementsOf(rankOrder);
+        LeaderboardMeResponse absent = leaderboards.me(f.matchId(), noPredictionUser);
+        assertThat(absent.rank()).isNull();
+        assertThat(absent.points()).isZero();
+        assertThat(absent.predictionCount()).isZero();
     }
 
     @Test void invalidBucketAndOverAreRejectedAsBadRequest() throws Exception {

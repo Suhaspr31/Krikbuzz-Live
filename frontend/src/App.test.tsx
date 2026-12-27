@@ -44,6 +44,9 @@ function setApiDefaults() {
     commentary: 'The over ends with a wicket.', source: 'FALLBACK', deliveryCreatedAt: '2026-12-24T00:00:00Z',
   }] })
   vi.spyOn(api, 'myPredictions').mockResolvedValue([])
+  vi.spyOn(api, 'predictionWindow').mockResolvedValue({ matchId: 'demo', cycle: 1, innings: 1, over: 1,
+    opensAt: new Date(Date.now() - 1000).toISOString(), closesAt: new Date(Date.now() + 17_000).toISOString(),
+    open: true, secondsRemaining: 17, status: 'OPEN' })
   vi.spyOn(api, 'predict').mockResolvedValue({ id: 'prediction-1', matchId: 'demo', cycle: 1, innings: 1, over: 1, bucket: '6-10', createdAt: '2026-12-24T00:00:00Z', state: 'OPEN', points: null, actualBucket: null })
   vi.spyOn(api, 'leaderboard').mockResolvedValue({ matchId: 'demo', page: 0, size: 50, totalEntries: 1, entries: [{ rank: 1, userId: 'fan-1', name: 'Fan One', points: 10, predictionCount: 1, settledCount: 1, correctPredictions: 1, accuracyPercent: 100 }] })
   vi.spyOn(api, 'myLeaderboard').mockResolvedValue({ matchId: 'demo', userId: 'fan-1', rank: 1, points: 10, predictionCount: 1, settledCount: 1, correctPredictions: 1, accuracyPercent: 100 })
@@ -110,6 +113,7 @@ describe('Krikbuzz Live React application', () => {
     render(<MatchWorkspace matchId="demo" session={session} onLogin={vi.fn()} onSessionExpired={vi.fn()} />)
     await screen.findByText('The over ends with a wicket.')
     await user.click(screen.getByRole('button', { name: 'Predictions' }))
+    expect(await screen.findByText(/Prediction window open for Over 2/)).toBeInTheDocument()
     await user.click(screen.getByDisplayValue('6-10'))
     await user.click(screen.getByRole('button', { name: 'Submit prediction' }))
     await waitFor(() => expect(api.predict).toHaveBeenCalledWith('demo', 'test-token', { cycle: 1, innings: 1, over: 1, bucket: '6-10' }))
@@ -117,6 +121,26 @@ describe('Krikbuzz Live React application', () => {
     await user.click(screen.getByRole('button', { name: 'Leaderboard' }))
     expect(await screen.findByRole('table', { name: 'Match prediction leaderboard' })).toHaveTextContent('Fan One')
     expect(screen.getAllByText('10')).toHaveLength(2)
+  })
+
+  it('reloads prediction eligibility from the server after a reconnect or page refresh', async () => {
+    const user = userEvent.setup()
+    vi.mocked(api.predictionWindow)
+      .mockResolvedValueOnce({ matchId: 'demo', cycle: 1, innings: 1, over: 1, opensAt: new Date().toISOString(),
+        closesAt: new Date(Date.now() + 15_000).toISOString(), open: true, secondsRemaining: 15, status: 'OPEN' })
+      .mockResolvedValueOnce({ matchId: 'demo', cycle: 1, innings: 1, over: 1, opensAt: new Date(Date.now() - 20_000).toISOString(),
+        closesAt: new Date(Date.now() - 2_000).toISOString(), open: false, secondsRemaining: 0, status: 'WINDOW_EXPIRED' })
+    const first = render(<MatchWorkspace matchId="demo" session={session} onLogin={vi.fn()} onSessionExpired={vi.fn()} />)
+    await screen.findByText('The over ends with a wicket.')
+    await user.click(screen.getByRole('button', { name: 'Predictions' }))
+    expect(await screen.findByText(/Prediction window open for Over 2/)).toBeInTheDocument()
+    first.unmount()
+
+    render(<MatchWorkspace matchId="demo" session={session} onLogin={vi.fn()} onSessionExpired={vi.fn()} />)
+    await screen.findByText('The over ends with a wicket.')
+    await user.click(screen.getByRole('button', { name: 'Predictions' }))
+    expect(await screen.findByText('The prediction window for this over has closed.')).toBeInTheDocument()
+    expect(api.predictionWindow).toHaveBeenCalledTimes(2)
   })
 
   it('loads chat history, posts a message, and asks a deterministic match question', async () => {
