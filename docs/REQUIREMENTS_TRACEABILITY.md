@@ -1,6 +1,6 @@
 # Requirements Traceability
 
-This maps requirements to implemented components and verification. KL-006 implements replay-safe, bounded ball events; KL-007 implements prediction settlement; KL-008 implements chat with deterministic baseline moderation; KL-009 implements grounded Ask and asynchronous commentary through optional Spring AI integration. Semantic AI moderation remains deferred.
+This file retains milestone traceability. For the current submission status, see the M1–M7 matrix in the README. Older milestone rows describe what was added at that point; the KL-020 reconciliation below supersedes stale test counts and feature-status statements.
 
 ## KL-002 completion evidence
 
@@ -60,7 +60,7 @@ The initial foundation did not include auth, scoring, prediction, moderation, co
 | Requirement | Artifact | Verification status |
 |---|---|---|
 | Match chat persistence and server identity | V1 `chat_message`, `ChatService`, JWT subject, explicit `ChatMessageDto` | PostgreSQL/MockMvc tests added for FAN/ADMIN send, ignored spoof fields and row reload; execution requires Docker. |
-| Safe content and deterministic moderation | `ChatModerationService`, `CHAT_BLOCKED_TERMS`, V1 moderation status | Unit tests cover Unicode, whitespace, control/malformed text, blocked term, repeated text and excess links; integration checks 400/422 and no rejected broadcast. Semantic AI moderation is not implemented. |
+| Safe content and moderation | `ChatModerationService`, deterministic checks, optional safeguard-model adapter | Deterministic checks precede optional AI moderation. A valid AI rejection maps to 422; invalid/unavailable mandatory AI moderation fails closed with 503 before persistence. Operator-reported live Groq 400/503 remains unresolved; see README M5 status. |
 | Abuse control | bounded `ChatRateLimiter` | Unit rolling-window, `Retry-After` and expiry/cap tests; PostgreSQL/API limit case added. Limiting is per application instance. |
 | REST history | `/api/matches/{id}/chat?limit&before` | Exclusive cursor, deterministic order and cross-match tests added. |
 | Chat live and catch-up | V4 `chat_seq`, `chat_match_cursor`, `/ws/chat`, after-commit dispatcher | Embedded-server tests cover clients, rollback, reconnect, origin, cursor checks and concurrent sequence allocation; requires Docker. |
@@ -73,28 +73,27 @@ The initial foundation did not include auth, scoring, prediction, moderation, co
 | Provider integration | `AiProvider`, `SpringAiGoogleProvider`, Spring AI `ChatClient` | Optional Google GenAI adapter; no-key mode selected by default; automated provider calls are stubbed. |
 | Grounded Ask | `MatchContextBuilder`, `DeterministicMatchAnswers`, authenticated `/api/matches/{id}/ask` | deterministic score/over answers, unsupported fact fallback, numeric output checks and per-user limit covered by unit/integration tests. |
 | Delivery commentary | after-commit `DeliveryCommittedEvent`, bounded coordinator, V1 `ai_commentary` | fallback persistence and duplicate trigger covered by PostgreSQL integration test; recovery scan is implemented. |
-| M5 semantic moderation | not implemented | deterministic KL-008 moderation stays active; semantic moderation requirement is open. |
+| M5 AI moderation | `ChatModerationService`, `GroqProvider`, feature-specific AI budget | Provider-mocked tests cover valid allow/reject and unavailable/invalid responses. Operator-reported live Groq safeguard HTTP 400 and resulting 503 remain unverified against the current deployment; do not claim full live compliance. |
 
 ## KL-010 frontend evidence
 
 | Requirement | Artifact | Verification status |
 |---|---|---|
-| Match centre and realtime | `MatchWorkspace`, `useBallFeed`, typed API client and `/ws` | build and protocol tests; live backend/browser verification pending because local backend/Docker is unavailable in this environment |
+| Match centre and realtime | `MatchWorkspace`, `useBallFeed`, typed API client and `/ws` | User-reported Windows frontend suite, typecheck, lint, build, and Playwright run passed; public backend/browser availability remains unverified in the KL-020 network-restricted audit. |
 | Auth and protected actions | in-memory JWT session, login/signup dialog, FAN/ADMIN-aware controls | request contracts align to backend; no token persistence or URL use |
 | Predictions, leaderboard, chat, AI | match tabs backed by prediction, leaderboard, chat, commentary and Ask APIs | real requests implemented; provider remains server-side; PostgreSQL-backed E2E requires local services |
 | Responsive/accessibility | custom responsive styles, keyboard controls, labels, reduced motion, selective live announcements | static build verified; 360/390/768/1024/1440 browser review remains outstanding |
 
-## KL-011A QA evidence (2026-12-24)
+## KL-011A and KL-020 reconciled QA evidence
 
 | Requirement | Evidence | Status |
 |---|---|---|
-| Backend/API/database/realtime regression | Older baseline was 90/90. Updated code: Codex discovered 92, 34 passed and 58 skipped because Docker was inaccessible; the user's updated Docker-enabled Windows run is pending | NOT RUN (latest result pending) |
-| Frontend compile/build and protocol/bootstrap behavior | User-reported Windows `npm run typecheck`, `npm run build`; Vitest 8/8 and Node tests 9/9 | PASS |
-| Real ESLint | User-reported Windows `npm run lint` passes; CI invokes lint independently | PASS |
-| React component and accessibility automation | Vitest React components 8/8; Playwright axe audit zero violations; manual screen-reader review remains | PASS (automated) |
-| Browser E2E against a disposable database | User-reported Windows Playwright Chromium 2/2; harness uses a unique ephemeral PostgreSQL container without a volume | PASS |
-| Simulator cadence | Previous Docker-backed bounded scheduled-delivery test passed; latest Codex suite skipped it | PASS (prior evidence; latest run skipped) |
-| Simulator cycle rollover continuation | Focused `SimulatorLeaseIntegrationTest` previously passed 4/4; latest Codex suite skipped the test | PASS (prior focused evidence; latest run skipped) |
+| Backend/API/database/realtime regression | Latest reported Docker-enabled Windows run for the current code: Maven `clean verify`, 138 tests passed, 0 failures, 0 errors, 0 skipped | PASS (reported run; not rerun as part of this documentation-only change) |
+| Frontend compile/build and protocol behavior | User-reported Windows typecheck/build; 10 Vitest component tests and 9 Node protocol tests passed | PASS (reported) |
+| Real ESLint | User-reported Windows `npm run lint` passes | PASS (reported) |
+| Browser E2E and automated accessibility | User-reported Chromium Playwright 2/2; axe reported zero violations. Manual screen-reader review remains open. | PASS (reported automated; manual review pending) |
+| Simulator cadence and rollover | Prior focused Docker-backed scheduled cadence and `SimulatorLeaseIntegrationTest` rollover evidence passed; current full suite is reported as 138/138 | PASS (prior focused evidence and latest suite report) |
+| Gitleaks | Prior full reachable-history scan reported zero findings across 27 commits after application changes; rerun for KL-020 documentation changes | Pending KL-020 validation |
 
 Detailed evidence and release gate are in `E2E_ACCEPTANCE_MATRIX.md`.
 

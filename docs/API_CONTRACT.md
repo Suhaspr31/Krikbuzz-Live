@@ -1,6 +1,6 @@
 # API Contract
 
-All endpoints below are required names and remain unchanged. Base path `/api`; JSON UTF-8. Protected routes use `Authorization: Bearer <token>`. Exact optional response fields are proposals. Consistent errors: `{timestamp,status,code,message,path,correlationId}`.
+Base path is `/api`; requests and responses use JSON UTF-8. Protected routes use `Authorization: Bearer <token>`. Response shapes below reflect controller DTOs and exception handlers. Error bodies are Spring `ProblemDetail` for auth/chat/AI exceptions and a small `{error}` body for match-controller argument/not-found errors; do not assume one universal error schema.
 
 ## REST
 
@@ -16,10 +16,10 @@ All endpoints below are required names and remain unchanged. Base path `/api`; J
 | `GET /api/matches/{id}/predictions/me` | FAN | `200` array of only the caller's predictions, including cycle, state, actual bucket and points after settlement. |
 | `GET /api/matches/{id}/leaderboard?page=0&size=50` | FAN/ADMIN | `200 {matchId,page,size,totalEntries,entries:[{rank,userId,name,points,predictionCount,settledCount,correctPredictions,accuracyPercent}]}`; page size is 1–100. |
 | `GET /api/matches/{id}/leaderboard/me` | FAN/ADMIN | Caller-only rank and totals; rank and accuracy are null before the caller has a ranked prediction. |
-| `POST /api/matches/{id}/chat` | FAN/ADMIN | Body `{text}`. `201 {type,id,matchId,chatSeq,sender,text,createdAt}`; `400` invalid/oversized text, `401` anonymous, `403` other role, `404` unknown match, `422` deterministic moderation rejection, `429` over five attempts in a rolling 10 seconds with `Retry-After`. Sender identity comes only from JWT. |
+| `POST /api/matches/{id}/chat` | FAN/ADMIN | Body `{text}`. `201 {type,id,matchId,chatSeq,sender,text,createdAt}`; `400` invalid/oversized text, `401` anonymous, `403` other role, `404` unknown match, `422` deterministic or valid AI moderation rejection, `503` when enabled mandatory AI moderation is unavailable/invalid, and `429` over five attempts in a rolling 10 seconds with `Retry-After`. Sender identity comes only from JWT. |
 | `GET /api/matches/{id}/chat?limit=50&before={chatSeq}` | public, read-only | `200 {matchId,limit,messages:[{type,id,matchId,chatSeq,sender,text,createdAt}],nextCursor}`; newest first, limit 1–100, `before` is exclusive. `404` unknown match, `400` invalid cursor/page size. |
-| `POST /api/matches/{id}/ask` | fan | Body `{question}`. `200 {answer}`; unsupported facts receive a clear refusal, not invented figures. `503` if no usable answer service. |
-| `POST /api/matches/{id}/simulate` | admin | Performs one deterministic demo delivery and returns the persisted ball event (`200`). `401` anonymous, `403` non-admin, `404` unknown match. |
+| `POST /api/matches/{id}/ask` | FAN/ADMIN | Body `{question}`. `200 {answer,matchId,snapshotSeq,snapshotAt,source,limitations}`; `source` distinguishes `DETERMINISTIC`, `AI`, and `FALLBACK`. Unsupported facts receive a clear refusal, not invented figures. Invalid question `400`, unknown match `404`, per-user Ask limit `429` with `Retry-After`; provider failure returns a fallback answer with `200`. |
+| `POST /api/matches/{id}/simulate` | ADMIN | Performs one deterministic demo delivery and returns the persisted ball event (`200`). `401` anonymous, `403` non-admin, `404` unknown match. |
 
 ### Authentication examples
 
@@ -39,7 +39,7 @@ Login request is `{"email":"fan@example.com","password":"StrongPassword123!"}`. 
 
 Ball event: `{seq,matchId,cycle,innings,over,ball,batterRuns,wideRuns,noBallRuns,byeRuns,legByeRuns,totalRuns,legal,wicket,dismissal,inningsRuns,wickets,legalBalls}`. `seq` is increasing per match; score fields are post-delivery snapshots. Overs are zero-based and `ball` is the physical delivery ordinal within the over, including illegal deliveries.
 
-KL-005 supports a two-innings, 20-over demo cycle. Wide and no-ball each add their configured penalty (one in generated demo events) and do not advance legal balls. Byes and leg-byes count as team runs and rotate strike on odd runs. Strike changes at the end of each six legal balls. Supported dismissals are bowled, caught, LBW, run out, stumped, and hit wicket; wide dismissal supports run out/stumping, no-ball supports run out. The automated demo simulator uses deterministic generated outcomes and a database lease, configured by `DEMO_SIMULATOR_ENABLED` and `DEMO_SIMULATOR_INTERVAL_MS` (100–3000 ms, default 1500). It seeds the public `demo` match. This foundation does not implement player batting/bowling statistics or adjudicate all Laws of Cricket edge cases.
+The demo supports two innings per 20-over cycle. Wide and no-ball each add their configured penalty (one in generated demo events) and do not advance legal balls. Byes and leg-byes count as team runs and rotate strike on odd runs. Strike changes at the end of each six legal balls. Supported dismissals are bowled, caught, LBW, run out, stumped, and hit wicket; wide dismissal supports run out/stumping, no-ball supports run out. The automated demo simulator uses deterministic generated outcomes and a database lease, configured by `DEMO_SIMULATOR_ENABLED` and `DEMO_SIMULATOR_INTERVAL_MS` (100–3000 ms, default 3000). It seeds the public `demo` match. This foundation does not implement player batting/bowling statistics or adjudicate all Laws of Cricket edge cases.
 
 ### Prediction rules
 
