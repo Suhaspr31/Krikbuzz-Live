@@ -20,9 +20,7 @@ public class PredictionWindowService {
 
     public PredictionWindowService(JdbcTemplate jdbc, CricketMatchRepository matches,
                                    @Value("${app.prediction.window-seconds:18}") long windowSeconds) {
-        if (windowSeconds < 15 || windowSeconds > 20) {
-            throw new IllegalArgumentException("app.prediction.window-seconds must be between 15 and 20");
-        }
+        validateWindowSeconds(windowSeconds);
         this.jdbc = jdbc;
         this.matches = matches;
         this.windowDuration = Duration.ofSeconds(windowSeconds);
@@ -57,6 +55,12 @@ public class PredictionWindowService {
 
     static boolean isOpenAt(Instant now, Instant closesAt) {
         return now.isBefore(closesAt);
+    }
+
+    static void validateWindowSeconds(long windowSeconds) {
+        if (windowSeconds < 12 || windowSeconds > 20) {
+            throw new IllegalArgumentException("app.prediction.window-seconds must be between 12 and 20");
+        }
     }
 
     private record Row(int cycle, int innings, int legalBalls, String inningsStatus,

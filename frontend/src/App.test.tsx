@@ -4,7 +4,7 @@ import userEvent from '@testing-library/user-event'
 import axe from 'axe-core'
 import App from './App'
 import MatchWorkspace from './features/MatchWorkspace'
-import { api } from './api/client'
+import { api, ApiError } from './api/client'
 import type { AuthResponse, BallEvent, MatchSummary } from './api/types'
 
 const summary: MatchSummary = {
@@ -65,6 +65,14 @@ beforeEach(() => {
 afterEach(() => vi.unstubAllGlobals())
 
 describe('Krikbuzz Live React application', () => {
+  it('shows recovery feedback and reloads match state after a transient backend failure', async () => {
+    vi.mocked(api.match).mockRejectedValueOnce(new ApiError('starting', 503))
+    render(<App />)
+    expect(await screen.findByText(/service may be starting/i)).toBeInTheDocument()
+    await waitFor(() => expect(screen.getByRole('heading', { name: /River Club.*Harbour Club/ })).toBeInTheDocument(), { timeout: 3_000 })
+    expect(api.match).toHaveBeenCalledTimes(2)
+  })
+
   it('renders the real summary contract, cricket overs, ball history, connection and fallback commentary', async () => {
     render(<App />)
     expect(await screen.findByRole('heading', { name: /River Club.*Harbour Club/ })).toBeInTheDocument()

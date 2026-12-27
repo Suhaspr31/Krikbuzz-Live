@@ -3,8 +3,18 @@ package com.krikbuzz.live.match;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
+import org.springframework.boot.DefaultApplicationArguments;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.transaction.support.TransactionTemplate;
+import com.krikbuzz.live.persistence.CricketMatchRepository;
+import com.krikbuzz.live.persistence.DeliveryRecordRepository;
+import com.krikbuzz.live.persistence.InningsStateRepository;
+import com.krikbuzz.live.persistence.MatchCyclePlayerRepository;
+import com.krikbuzz.live.persistence.MatchCycleRepository;
+import com.krikbuzz.live.prediction.PredictionSettlementService;
+import com.krikbuzz.live.prediction.PredictionWindowService;
+import com.krikbuzz.live.scoring.CricketScoringEngine;
 import org.springframework.test.context.DynamicPropertyRegistry;
 import org.springframework.test.context.DynamicPropertySource;
 import org.testcontainers.containers.PostgreSQLContainer;
@@ -18,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker=true)
-@SpringBootTest
+@SpringBootTest(properties="app.prediction.window-seconds=12")
 class SimulatorLeaseIntegrationTest {
     @Container static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:17").withDatabaseName("krikbuzz_lease_test").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r){
@@ -28,14 +38,31 @@ class SimulatorLeaseIntegrationTest {
     @Autowired SimulatorLeaseService leases;
     @Autowired MatchScoringService scoring;
     @Autowired JdbcTemplate jdbc;
+    @Autowired CricketMatchRepository matches;
+    @Autowired MatchCycleRepository cycles;
+    @Autowired InningsStateRepository innings;
+    @Autowired MatchCyclePlayerRepository players;
+    @Autowired DeliveryRecordRepository deliveries;
+    @Autowired DemoMatchBootstrap bootstrap;
+    @Autowired DeliveryPersistenceService persistence;
+    @Autowired CricketScoringEngine engine;
+    @Autowired PredictionSettlementService predictionSettlement;
+    @Autowired PredictionWindowService predictionWindows;
+    @Autowired TransactionTemplate transactions;
 
     @BeforeEach void resetDemo(){
+        jdbc.update("delete from prediction_award where prediction_id in (select id from prediction where match_id='demo')");
+        jdbc.update("delete from prediction where match_id='demo'");
+        jdbc.update("delete from chat_message where match_id='demo'");
+        jdbc.update("delete from ai_commentary where delivery_id in (select id from delivery_record where match_id='demo')");
         jdbc.update("delete from match_event_outbox where match_id='demo'");
         jdbc.update("delete from delivery_record where match_id='demo'");
         jdbc.update("delete from simulator_lease where match_id='demo'");
+        jdbc.update("delete from match_cycle_player where cycle_id in (select id from match_cycle where match_id='demo')");
+        jdbc.update("delete from innings_state where cycle_id in (select id from match_cycle where match_id='demo')");
+        jdbc.update("delete from match_cycle where match_id='demo'");
         jdbc.update("update cricket_match set last_seq=0,status='SCHEDULED' where id='demo'");
-        jdbc.update("update match_cycle set status='READY',started_at=null,completed_at=null where match_id='demo'");
-        jdbc.update("update innings_state set status='READY',runs=0,wickets=0,legal_balls=0,striker_slot=0,non_striker_slot=1,next_batter_slot=2 where cycle_id=(select id from match_cycle where match_id='demo' and cycle_number=1)");
+        bootstrap.run(new DefaultApplicationArguments(new String[0]));
     }
 
     @Test void uuidLeaseAcquiresRenewsAndRejectsCompetingOwner(){
@@ -85,7 +112,7 @@ class SimulatorLeaseIntegrationTest {
         jdbc.update("update match_cycle set status='COMPLETE',completed_at=now() where match_id='demo' and cycle_number=1");
         jdbc.update("update cricket_match set status='COMPLETE' where id='demo'");
 
-        var afterRollover=scoring.simulate("demo",true,owner).orElseThrow();
+        var afterRollover=transactions.execute(status -> restartedScoringService().simulate("demo",true,owner).orElseThrow());
         assertThat(afterRollover.seq()).isEqualTo(2L);
         assertThat(afterRollover.cycle()).isEqualTo(2);
         assertThat(afterRollover.innings()).isEqualTo(1);
@@ -94,5 +121,45 @@ class SimulatorLeaseIntegrationTest {
         assertThat(jdbc.queryForObject("select count(distinct seq) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(2);
         assertThat(jdbc.queryForObject("select count(*) from delivery_record d left join match_event_outbox o on o.delivery_id=d.id and o.match_id=d.match_id and o.seq=d.seq where d.match_id='demo' and o.id is null",Integer.class)).isZero();
+    }
+
+    @Test void recreatedSimulatorResumesActiveOverFromCommittedSequenceWithoutCatchUpWrites(){
+        var first=scoring.simulate("demo",false).orElseThrow();
+        assertThat(first.seq()).isEqualTo(1L);
+        assertThat(first.legalBalls()).isEqualTo(1);
+
+        var restartedWindow=new PredictionWindowService(jdbc,matches,12);
+        var restartedScoring=restartedScoringService();
+        var restartedSimulator=new DemoSimulator(restartedScoring,bootstrap,restartedWindow,3000);
+        transactions.executeWithoutResult(status -> restartedSimulator.tick());
+
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(2);
+        assertThat(jdbc.queryForObject("select last_seq from cricket_match where id='demo'",Long.class)).isEqualTo(2L);
+        var resumed=matches.findById("demo").orElseThrow();
+        assertThat(resumed.getLastSeq()).isEqualTo(2L);
+        assertThat(deliveries.countByMatchId("demo")).isEqualTo(2L);
+    }
+
+    @Test void recreatedSimulatorHonorsPersistedTwelveSecondPredictionDeadline(){
+        var beforeRestart=new PredictionWindowService(jdbc,matches,12).current("demo");
+        assertThat(beforeRestart.open()).isTrue();
+
+        var restartedWindow=new PredictionWindowService(jdbc,matches,12);
+        var restartedSimulator=new DemoSimulator(restartedScoringService(),bootstrap,restartedWindow,3000);
+        transactions.executeWithoutResult(status -> restartedSimulator.tick());
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isZero();
+        assertThat(restartedWindow.current("demo").open()).isTrue();
+
+        jdbc.update("update innings_state set created_at=now()-interval '13 seconds' where cycle_id=(select id from match_cycle where match_id='demo' and cycle_number=1) and innings_number=1");
+        assertThat(restartedWindow.current("demo").open()).isFalse();
+        transactions.executeWithoutResult(status -> restartedSimulator.tick());
+        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(1);
+        assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(1);
+    }
+
+    private MatchScoringService restartedScoringService(){
+        return new MatchScoringService(matches,cycles,innings,players,deliveries,bootstrap,persistence,engine,
+                new SimulatorLeaseService(jdbc),predictionSettlement);
     }
 }

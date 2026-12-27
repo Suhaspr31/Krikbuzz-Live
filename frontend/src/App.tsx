@@ -6,7 +6,7 @@ import MatchWorkspace, { type Panel } from './features/MatchWorkspace'
 type AuthMode = 'login' | 'signup'
 
 export default function App() {
-  const [health, setHealth] = useState<'checking' | 'online' | 'offline'>('checking')
+  const [health, setHealth] = useState<'checking' | 'online' | 'recovering'>('checking')
   const [matches, setMatches] = useState<MatchSummary[]>([])
   const [matchesError, setMatchesError] = useState('')
   const [matchId, setMatchId] = useState('demo')
@@ -17,14 +17,16 @@ export default function App() {
 
   useEffect(() => {
     let active = true
-    api.health().then(() => { if (active) setHealth('online') }).catch(() => { if (active) setHealth('offline') })
+    const checkHealth = () => api.health().then(() => { if (active) setHealth('online') }).catch(() => { if (active) setHealth('recovering') })
+    void checkHealth()
+    const healthTimer = window.setInterval(() => { if (document.visibilityState === 'visible') void checkHealth() }, 10_000)
     api.matches().then((items) => {
       if (!active) return
       setMatches(items)
       setMatchesError('')
       if (items.length && !items.some((item) => item.id === matchId)) setMatchId(items.some((item) => item.id === 'demo') ? 'demo' : items[0].id)
     }).catch((cause) => { if (active) setMatchesError(cause instanceof Error ? cause.message : 'Could not load matches.') })
-    return () => { active = false }
+    return () => { active = false; window.clearInterval(healthTimer) }
   }, [matchId])
 
   const expireSession = useCallback(() => setSession(null), [])
@@ -41,7 +43,7 @@ export default function App() {
     </header>
     <main id="main" className="main-content">
       <div className="page-heading"><div><p className="eyebrow">YOUR CRICKET, LIVE</p><h1>Matchday, <span>in motion.</span></h1><p>Live deliveries, fan predictions and match-grounded answers.</p></div><div className="match-picker"><label htmlFor="match-select">MATCH</label><select id="match-select" value={matchId} onChange={(event) => setMatchId(event.target.value)} disabled={!matches.length}>{matches.length ? matches.map((match) => <option value={match.id} key={match.id}>{match.homeTeam} v {match.awayTeam} · {match.id}</option>) : <option value="demo">Demo match</option>}</select></div></div>
-      <div className={`service-banner ${health}`} role="status"><span className="service-led" aria-hidden="true"/><span>{health === 'online' ? 'Match service connected' : health === 'checking' ? 'Connecting to match service…' : 'Match service unavailable'}</span>{matchesError && health === 'online' && <span className="banner-detail">{matchesError}</span>}</div>
+      <div className={`service-banner ${health}`} role="status"><span className="service-led" aria-hidden="true"/><span>{health === 'online' ? 'Match service connected' : health === 'checking' ? 'Connecting to match service…' : 'Match service is recovering · retrying automatically'}</span>{matchesError && health === 'online' && <span className="banner-detail">{matchesError}</span>}</div>
       {matches.length === 0 && health === 'online' ? <section className="empty-match panel"><p className="eyebrow">NO MATCHES FOUND</p><h2>The match list is empty.</h2><p>The demo simulator or a match needs to be available on the backend before a scoreboard can be shown.</p></section> : <MatchWorkspace key={matchId} matchId={matchId} session={session} panel={panel} onPanelChange={setPanel} onLogin={() => openAuth()} onSessionExpired={expireSession}/>}
     </main>
     <footer className="footer"><span>KRICKBUZZ LIVE</span><span>Scores come from the match service. Predictions use points only.</span><span>Built for the match.</span></footer>

@@ -11,6 +11,7 @@ type Load<T> = { value: T | null; busy: boolean; error: string | null }
 
 export default function MatchWorkspace({ matchId, session, panel: controlledPanel, onPanelChange, onLogin, onSessionExpired }: Props) {
   const [matchState, setMatchState] = useState<Load<MatchSummary>>({ value: null, busy: true, error: null })
+  const [recovering, setRecovering] = useState(false)
   const [seed, setSeed] = useState<BallSeed | null>(null)
   const [localPanel, setLocalPanel] = useState<Panel>('live')
   const panel = controlledPanel ?? localPanel
@@ -21,17 +22,30 @@ export default function MatchWorkspace({ matchId, session, panel: controlledPane
 
   useEffect(() => {
     let active = true
+    let retryTimer: number | undefined
+    let retryAttempt = 0
     const load = async () => {
       try {
         const { match, seed: initialSeed } = await loadMatchBootstrap(matchId, api)
         if (!active) return
+        retryAttempt = 0
+        setRecovering(false)
         setMatchState({ value: match, busy: false, error: null })
         setSeed(initialSeed)
         lastSummaryCycle.current = `${match.cycle}:${match.innings}`
-      } catch (error) { if (active) setMatchState({ value: null, busy: false, error: message(error) }) }
+      } catch (error) {
+        if (!active) return
+        setRecovering(isRetryable(error))
+        setMatchState({ value: null, busy: false, error: message(error) })
+        if (isRetryable(error)) {
+          const delay = Math.min(1_000 * (2 ** retryAttempt), 15_000)
+          retryAttempt += 1
+          retryTimer = window.setTimeout(() => { void load() }, delay)
+        }
+      }
     }
     void load()
-    return () => { active = false }
+    return () => { active = false; if (retryTimer !== undefined) window.clearTimeout(retryTimer) }
   }, [matchId])
 
   const feed = useBallFeed(matchId, seed)
@@ -73,7 +87,7 @@ export default function MatchWorkspace({ matchId, session, panel: controlledPane
   }, [matchId, feed.seq, seed])
 
   if (matchState.busy) return <section className="workspace-skeleton" aria-label="Loading match"><div className="skeleton wide"/><div className="skeleton score"/><div className="skeleton wide"/></section>
-  if (!matchState.value) return <section className="panel error-panel" role="alert"><h2>Match unavailable</h2><p>{matchState.error}</p><p>Confirm the backend is running and the match ID exists.</p></section>
+  if (!matchState.value) return <section className="panel error-panel" role="alert"><h2>{recovering ? 'Reconnecting to the match service' : 'Match unavailable'}</h2><p>{matchState.error}</p><p>{recovering ? 'The service may be starting. This page will retry automatically.' : 'Confirm the backend is running and the match ID exists.'}</p></section>
   const match = liveMatch ?? matchState.value
   const lastBalls = feed.balls.filter((ball) => ball.cycle === match.cycle && ball.innings === match.innings).slice(-8)
   return <div className="workspace">
@@ -260,4 +274,5 @@ function AskPanel({ matchId, token, role, onLogin, onSessionExpired }: { matchId
 function Gate({ onLogin, text }: { onLogin: () => void; text: string }) { return <div className="gate"><p>{text}</p><button className="secondary-button" onClick={onLogin}>Sign in</button></div> }
 function PanelHeading({ eyebrow, title }: { eyebrow: string; title: string }) { return <div className="panel-title"><div><p className="eyebrow">{eyebrow}</p><h2>{title}</h2></div></div> }
 function message(error: unknown) { return error instanceof Error ? error.message : 'Something went wrong. Try again.' }
+function isRetryable(error: unknown) { return error instanceof ApiError && (error.status === 0 || error.status >= 500) }
 function timeAgo(timestamp: string) { const seconds = Math.max(0, Math.floor((Date.now() - new Date(timestamp).getTime()) / 1000)); return seconds < 60 ? `${seconds}s ago` : seconds < 3600 ? `${Math.floor(seconds / 60)}m ago` : new Date(timestamp).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' }) }
