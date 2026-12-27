@@ -51,6 +51,11 @@ public class AiProviderRunner {
     }
     private String classify(Throwable error) {
         if (error instanceof GroqProvider.GroqRateLimitedException) return "quota";
+        if (error instanceof GroqProvider.GroqResponseException) return "invalid_response";
+        if (error instanceof GroqProvider.GroqHttpException response) {
+            if (response.status() == 401 || response.status() == 403) return "authentication";
+            return response.status() >= 500 ? "provider_unavailable" : "provider_http";
+        }
         String type = error == null ? "provider" : error.getClass().getSimpleName().toLowerCase(java.util.Locale.ROOT);
         String text = error == null || error.getMessage() == null ? "" : error.getMessage().toLowerCase(java.util.Locale.ROOT);
         if (type.contains("rate") || type.contains("quota") || text.contains("quota") || text.contains("429")) return "quota";

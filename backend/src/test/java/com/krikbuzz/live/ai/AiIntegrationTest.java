@@ -53,6 +53,8 @@ class AiIntegrationTest {
     @Autowired TeamRepository teams;
     @Autowired CricketMatchRepository matches;
     @Autowired MatchCycleRepository cycles;
+    @Autowired MatchCyclePlayerRepository cyclePlayers;
+    @Autowired PlayerRepository players;
     @Autowired InningsStateRepository innings;
     @Autowired AppUserRepository users;
     @Autowired DeliveryPersistenceService persistence;
@@ -121,6 +123,56 @@ class AiIntegrationTest {
                         .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"What happened in the 11th over?\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("No deliveries are recorded for over 11 in the current innings."));
+    }
+
+    @Test void askUsesPersistedCurrentStrikerAndNonStrikerFromTheMatchSummary() throws Exception {
+        Fixture fixture = fixture("River Batting Club", "Hill Bowling Club");
+        transactions.executeWithoutResult(status -> {
+            Team battingTeam = fixture.innings().getBattingTeam();
+            Player striker = players.saveAndFlush(new Player("Asha Rao"));
+            Player nonStriker = players.saveAndFlush(new Player("Mira Das"));
+            cyclePlayers.saveAndFlush(new MatchCyclePlayer(fixture.cycle(), striker, battingTeam, (short) 1));
+            cyclePlayers.saveAndFlush(new MatchCyclePlayer(fixture.cycle(), nonStriker, battingTeam, (short) 2));
+        });
+
+        MatchSnapshot snapshot = contexts.snapshot(fixture.match().getId());
+        assertThat(snapshot.striker()).isEqualTo("Asha Rao");
+        assertThat(snapshot.nonStriker()).isEqualTo("Mira Das");
+        assertThat(snapshot.factsText()).contains("striker=Asha Rao", "nonStriker=Mira Das", "runs=0", "innings=1", "overs=0.0");
+
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Who is the current striker?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("The current striker is Asha Rao."))
+                .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Who is the non-striker?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("The current striker is Asha Rao; the non-striker is Mira Das."))
+                .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+    }
+
+    @Test void askDoesNotGuessCurrentStrikerWhenStoredRosterContextIsMissing() throws Exception {
+        Fixture fixture = fixture("River Unknown Club", "Hill Unknown Club");
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Who is the current striker?\"}"))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.answer").value("The stored match snapshot does not identify the current striker."))
+                .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+    }
+
+    @Test void standardGroundedQuestionsRemainDeterministicAcrossConsecutiveRequests() throws Exception {
+        Fixture fixture = fixture("River Questions Club", "Hill Questions Club");
+        String url = "/api/matches/" + fixture.match().getId() + "/ask";
+        List<String> questions = List.of("What is the score?", "How many wickets have fallen?", "How many overs have completed?",
+                "What is the current run rate?", "Which innings is this?", "What happened in over 1?");
+        for (String question : questions) {
+            mvc.perform(post(url).header("Authorization", bearer(fixture.fan().getId()))
+                            .contentType(MediaType.APPLICATION_JSON).content(new tools.jackson.databind.ObjectMapper()
+                                    .writeValueAsString(Map.of("question", question))))
+                    .andExpect(status().isOk()).andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+        }
     }
 
     private Fixture fixture() {

@@ -5,6 +5,7 @@ import com.krikbuzz.live.match.MatchScoringService;
 import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
+import org.springframework.transaction.annotation.Isolation;
 import java.math.BigDecimal;
 import java.time.Instant;
 import java.util.ArrayList;
@@ -17,7 +18,7 @@ public class MatchContextBuilder {
     private final JdbcTemplate jdbc;
     public MatchContextBuilder(MatchReadService reads, JdbcTemplate jdbc) { this.reads = reads; this.jdbc = jdbc; }
 
-    @Transactional(readOnly = true)
+    @Transactional(readOnly = true, isolation = Isolation.REPEATABLE_READ)
     public MatchSnapshot snapshot(String matchId) {
         var summary = reads.get(matchId);
         Current current = jdbc.query("select c.id cycle_id,i.id innings_id,c.cycle_number,i.innings_number,bt.name batting_team,i.runs,i.wickets,i.legal_balls, " +
@@ -29,7 +30,7 @@ public class MatchContextBuilder {
                         (Integer) rs.getObject("first_runs")) : null, matchId);
         long sequence = reads.latestSequence(matchId);
         if (current == null) return new MatchSnapshot(matchId, summary.status(), summary.homeTeam(), summary.awayTeam(), 0, 0,
-                null, 0, 0, 0, BigDecimal.ZERO, null, sequence, Instant.now(), List.of());
+                null, summary.striker(), summary.nonStriker(), 0, 0, 0, BigDecimal.ZERO, null, sequence, Instant.now(), List.of());
         List<DeliveryFact> recent = jdbc.query("select d.seq,c.cycle_number,i.innings_number,d.over_number,d.delivery_in_over,d.total_runs,d.batter_runs,d.legal_delivery,d.wicket,d.dismissal_type " +
                         "from delivery_record d join match_cycle c on c.id=d.cycle_id join innings_state i on i.id=d.innings_id " +
                         "where d.match_id=? and d.cycle_id=? and d.innings_id=? order by d.seq",
@@ -42,7 +43,8 @@ public class MatchContextBuilder {
                 : BigDecimal.valueOf(current.runs() * 6.0 / current.legalBalls()).setScale(2, java.math.RoundingMode.HALF_UP);
         Integer target = current.innings() == 2 && current.firstRuns() != null ? current.firstRuns() + 1 : null;
         return new MatchSnapshot(matchId, summary.status(), summary.homeTeam(), summary.awayTeam(), current.cycle(), current.innings(),
-                current.battingTeam(), current.runs(), current.wickets(), current.legalBalls(), rate, target, sequence, Instant.now(), ordered);
+                current.battingTeam(), summary.striker(), summary.nonStriker(), current.runs(), current.wickets(),
+                current.legalBalls(), rate, target, sequence, Instant.now(), ordered);
     }
 
     private record Current(UUID cycleId, UUID inningsId, int cycle, int innings, String battingTeam, int runs, int wickets,

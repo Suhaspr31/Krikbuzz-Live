@@ -89,7 +89,7 @@ class ChatAiModerationIntegrationTest {
         assertThat(countMessages(fixture.matchId())).isZero();
     }
 
-    @Test @Order(5) void provider429FailsClosedAndDoesNotRetryImmediately() throws Exception {
+    @Test @Order(4) void provider429FailsClosedAndDoesNotRetryImmediately() throws Exception {
         Fixture fixture = fixture();
         provider.setFailure("HTTP 429 quota exceeded");
         postChat(fixture, "good cricket").andExpect(status().isServiceUnavailable());
@@ -97,17 +97,33 @@ class ChatAiModerationIntegrationTest {
         assertThat(countMessages(fixture.matchId())).isZero();
     }
 
-    @Test @Order(3) void providerTimeoutFailsClosed() throws Exception {
+    @Test @Order(6) void providerTimeoutFailsClosed() throws Exception {
         Fixture fixture = fixture();
         provider.setDelayMillis(500);
         postChat(fixture, "good cricket").andExpect(status().isServiceUnavailable());
         assertThat(countMessages(fixture.matchId())).isZero();
     }
 
-    @Test @Order(4) void malformedModelDecisionFailsClosed() throws Exception {
+    @Test @Order(7) void malformedModelDecisionFailsClosed() throws Exception {
         Fixture fixture = fixture();
         provider.setResponse("ALLOW because it seems fine");
         postChat(fixture, "good cricket").andExpect(status().isServiceUnavailable());
+        assertThat(countMessages(fixture.matchId())).isZero();
+    }
+
+    @Test @Order(3) void consecutiveExplicitSafeDecisionsPersistExactlyOnceEach() throws Exception {
+        Fixture fixture = fixture();
+        postChat(fixture, "What a cover drive").andExpect(status().isCreated());
+        postChat(fixture, "The bowler should try yorkers").andExpect(status().isCreated());
+        postChat(fixture, "Good partnership so far").andExpect(status().isCreated());
+        assertThat(provider.calls()).isEqualTo(3);
+        assertThat(countMessages(fixture.matchId())).isEqualTo(3);
+    }
+
+    @Test @Order(5) void unsupportedBooleanViolationShapeFailsClosedWithoutPersistence() throws Exception {
+        Fixture fixture = fixture();
+        provider.setResponse("{\"violation\":false,\"category\":null,\"rationale\":\"safe\"}");
+        postChat(fixture, "ordinary cricket chat").andExpect(status().isServiceUnavailable());
         assertThat(countMessages(fixture.matchId())).isZero();
     }
 
@@ -150,7 +166,7 @@ class ChatAiModerationIntegrationTest {
     }
 
     static class TestAiProvider implements AiProvider {
-        private volatile String response = "{\"violation\":0,\"category\":\"safe\",\"rationale\":\"ordinary cricket message\"}";
+        private volatile String response = "{\"violation\":0,\"category\":null,\"rationale\":\"ordinary cricket message\"}";
         private volatile String failure;
         private volatile long delayMillis;
         private final AtomicInteger calls = new AtomicInteger();
@@ -161,7 +177,7 @@ class ChatAiModerationIntegrationTest {
             if (failure != null) throw new IllegalStateException(failure);
             return response;
         }
-        void reset() { response = "{\"violation\":0,\"category\":\"safe\",\"rationale\":\"ordinary cricket message\"}"; failure = null; delayMillis = 0; calls.set(0); }
+        void reset() { response = "{\"violation\":0,\"category\":null,\"rationale\":\"ordinary cricket message\"}"; failure = null; delayMillis = 0; calls.set(0); }
         void setResponse(String response) { this.response = response; }
         void setFailure(String failure) { this.failure = failure; }
         void setDelayMillis(long delayMillis) { this.delayMillis = delayMillis; }

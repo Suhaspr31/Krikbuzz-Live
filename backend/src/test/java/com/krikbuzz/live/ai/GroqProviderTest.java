@@ -38,10 +38,17 @@ class GroqProviderTest {
     }
 
     @Test void moderationUsesTheVerifiedSafetyModel() throws Exception {
-        String policyDecision = "{\"violation\":0,\"category\":\"safe\",\"rationale\":\"ordinary cricket discussion\"}";
+        String policyDecision = "{\"violation\":0,\"category\":null,\"rationale\":\"ordinary cricket discussion\"}";
         setResponse(200, "{\"choices\":[{\"message\":{\"content\":" + new ObjectMapper().writeValueAsString(policyDecision) + "}}]}", null, 0);
         assertThat(provider(1000).generateModeration("classifier", "fan text")).isEqualTo(policyDecision);
         assertThat(requestBody.get()).contains("openai/gpt-oss-safeguard-20b");
+        assertThat(requestBody.get()).contains("response_format", "json_object");
+    }
+
+    @Test void acceptsParsedJsonObjectContentWithoutExposingItToLogs() throws Exception {
+        setResponse(200, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":{\"violation\":0,\"category\":null,\"rationale\":\"safe\"}}}]}", null, 0);
+        assertThat(provider(1000).generateModeration("classifier", "fan text"))
+                .isEqualTo("{\"violation\":0,\"category\":null,\"rationale\":\"safe\"}");
     }
 
     @Test void exposesRetryAfterFor429WithoutRetryingTheRequest() {
@@ -59,13 +66,50 @@ class GroqProviderTest {
         } finally { runner.stop(); }
     }
 
+    @Test void reportsUnauthorizedProviderCredentialsAsAuthenticationFailure() {
+        setResponse(401, "{\"error\":{\"message\":\"sensitive provider detail omitted\"}}", null, 0);
+        AiProviderRunner runner = new AiProviderRunner(1000);
+        try {
+            assertThatThrownBy(() -> runner.call(AiProvider.Purpose.ASK, provider(1000), "system", "facts"))
+                    .isInstanceOf(AiProviderRunner.ProviderFailure.class)
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("authentication"));
+            assertThat(requests).hasValue(1);
+        } finally { runner.stop(); }
+    }
+
     @Test void malformedProviderPayloadIsRejected() {
         setResponse(200, "{\"choices\":[]}", null, 0);
         AiProviderRunner runner = new AiProviderRunner(1000);
         try {
             assertThatThrownBy(() -> runner.call(provider(1000), "system", "facts"))
                     .isInstanceOf(AiProviderRunner.ProviderFailure.class)
-                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("provider_error"));
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("invalid_response"));
+        } finally { runner.stop(); }
+    }
+
+    @Test void missingAndEmptyMessageContentAreRejectedAsInvalidResponse() {
+        assertInvalidResponse("{\"choices\":[{\"message\":{}}]}");
+        assertInvalidResponse("{\"choices\":[{\"message\":{\"content\":\"  \"}}]}");
+    }
+
+    @Test void truncatedReasoningResponseIsRejectedInsteadOfReadingReasoningAsAnswer() {
+        setResponse(200, "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"{\\\"violation\\\":0\",\"reasoning\":\"hidden reasoning\"}}]}", null, 0);
+        AiProviderRunner runner = new AiProviderRunner(1000);
+        try {
+            assertThatThrownBy(() -> runner.call(AiProvider.Purpose.MODERATION, provider(1000), "system", "facts"))
+                    .isInstanceOf(AiProviderRunner.ProviderFailure.class)
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("invalid_response"));
+        } finally { runner.stop(); }
+    }
+
+    @Test void serverFailureIsCategorizedWithoutReturningProviderBody() {
+        setResponse(500, "{\"error\":{\"message\":\"private provider detail\"}}", null, 0);
+        AiProviderRunner runner = new AiProviderRunner(1000);
+        try {
+            assertThatThrownBy(() -> runner.call(AiProvider.Purpose.ASK, provider(1000), "system", "facts"))
+                    .isInstanceOf(AiProviderRunner.ProviderFailure.class)
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("provider_unavailable"));
+            assertThat(requests).hasValue(1);
         } finally { runner.stop(); }
     }
 
@@ -108,6 +152,16 @@ class GroqProviderTest {
             catch (InterruptedException interrupted) { Thread.currentThread().interrupt(); }
             respond(exchange, status, body);
         });
+    }
+
+    private void assertInvalidResponse(String body) {
+        setResponse(200, body, null, 0);
+        AiProviderRunner runner = new AiProviderRunner(1000);
+        try {
+            assertThatThrownBy(() -> runner.call(AiProvider.Purpose.MODERATION, provider(1000), "system", "facts"))
+                    .isInstanceOf(AiProviderRunner.ProviderFailure.class)
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("invalid_response"));
+        } finally { runner.stop(); }
     }
 
     private static void respond(HttpExchange exchange, int status, String body) throws IOException {

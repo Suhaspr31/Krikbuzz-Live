@@ -7,6 +7,21 @@ import java.util.List;
 import static org.assertj.core.api.Assertions.assertThat;
 
 class DeterministicAiTest {
+    @Test void currentBatterQuestionsUseOnlyAuthoritativeSnapshotSlotsAndDeclineMissingNames() {
+        DeterministicMatchAnswers answers = new DeterministicMatchAnswers();
+        MatchSnapshot known = new MatchSnapshot("demo", "LIVE", "River Club", "Hill Club", 1, 1,
+                "River Club", "Asha Rao", "Mira Das", 42, 1, 36, new BigDecimal("7.00"), null,
+                12, Instant.EPOCH, List.of());
+        assertThat(answers.answer(known, "Who is the current striker?"))
+                .hasValue("The current striker is Asha Rao.");
+        assertThat(answers.answer(known, "Who is the non-striker?"))
+                .hasValue("The current striker is Asha Rao; the non-striker is Mira Das.");
+        assertThat(answers.answer(known, "Who are the current batters at the crease?"))
+                .hasValue("The current striker is Asha Rao; the non-striker is Mira Das.");
+        assertThat(answers.answer(snapshot(), "Who is the current striker?"))
+                .hasValue("The stored match snapshot does not identify the current striker.");
+    }
+
     private final DeterministicMatchAnswers answers = new DeterministicMatchAnswers();
     private final DeterministicFallbackService fallback = new DeterministicFallbackService();
 

@@ -72,6 +72,19 @@ public class AiCallBudget {
         return true;
     }
 
+    public synchronized String denialReason(AiProvider.Purpose purpose, String modelKey) {
+        State purposeState = purposeStates.get(purpose);
+        State modelState = modelStates.computeIfAbsent(modelKey, ignored -> new State());
+        Instant now = clock.instant();
+        expire(purposeState, now);
+        expire(modelState, now);
+        if (now.isBefore(modelState.cooldownUntil) || now.isBefore(purposeState.cooldownUntil)) return "cooldown";
+        if (purposeState.inFlight != 0 || modelState.inFlight >= 2) return "in_flight";
+        if (purposeState.starts.size() >= purposeLimits.get(purpose)) return "feature_limit";
+        if (modelState.starts.size() >= maxCallsPerModelPerHour) return "model_limit";
+        return "available";
+    }
+
     public synchronized void finish(boolean success) {
         finish(AiProvider.Purpose.ASK, "legacy-model", success, null);
     }

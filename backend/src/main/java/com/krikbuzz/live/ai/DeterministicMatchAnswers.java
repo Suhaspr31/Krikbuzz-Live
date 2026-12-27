@@ -12,6 +12,16 @@ public class DeterministicMatchAnswers {
     private static final Pattern OVER_REFERENCE = Pattern.compile("\\bover\\s+(\\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)(?:st|nd|rd|th)?\\b|\\b(\\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)(?:st|nd|rd|th)?\\s+over\\b");
     public Optional<String> answer(MatchSnapshot snapshot, String question) {
         String q = question.toLowerCase(Locale.ROOT);
+        boolean asksNonStriker = q.contains("non-striker") || q.contains("non striker");
+        boolean asksBothBatters = asksNonStriker || q.contains("current batters") || q.contains("at the crease");
+        if (asksBothBatters) {
+            if (snapshot.striker() == null || snapshot.nonStriker() == null)
+                return Optional.of("The stored match snapshot does not identify both current batters.");
+            return Optional.of("The current striker is " + snapshot.striker() + "; the non-striker is " + snapshot.nonStriker() + ".");
+        }
+        if (q.contains("striker")) return snapshot.striker() == null
+                ? Optional.of("The stored match snapshot does not identify the current striker.")
+                : Optional.of("The current striker is " + snapshot.striker() + ".");
         if (q.contains("player") || q.contains("batter") || q.contains("bowler") || q.contains("captain")) return Optional.empty();
         if (q.contains("last ball") || q.contains("latest ball") || q.contains("most recent ball")) return lastBall(snapshot);
         Matcher overReference = OVER_REFERENCE.matcher(q);
@@ -34,6 +44,10 @@ public class DeterministicMatchAnswers {
         }
         if (q.contains("wicket")) return snapshot.battingTeam() == null ? Optional.empty()
                 : Optional.of(snapshot.wickets() + " wickets have fallen in " + snapshot.battingTeam() + "'s current innings.");
+        if (q.contains("which innings") || q.contains("current innings") || q.contains("innings number")) {
+            return snapshot.battingTeam() == null ? Optional.empty()
+                    : Optional.of("The current innings is innings " + snapshot.innings() + " for " + snapshot.battingTeam() + ".");
+        }
         if (q.contains("who is batting") || q.contains("batting team")) return snapshot.battingTeam() == null ? Optional.empty()
                 : Optional.of(snapshot.battingTeam() + " are batting in innings " + snapshot.innings() + ".");
         if (q.contains("current over") || q.contains("overs completed") || q.contains("how many overs")) {

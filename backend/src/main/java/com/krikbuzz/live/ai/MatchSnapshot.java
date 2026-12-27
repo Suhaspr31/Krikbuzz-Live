@@ -6,10 +6,18 @@ import java.util.List;
 import java.util.Set;
 
 public record MatchSnapshot(String matchId, String status, String homeTeam, String awayTeam,
-                            int cycle, int innings, String battingTeam, int runs, int wickets,
+                            int cycle, int innings, String battingTeam, String striker, String nonStriker, int runs, int wickets,
                             int legalBalls, BigDecimal runRate, Integer target, long sequence,
                             Instant capturedAt, List<DeliveryFact> recentDeliveries) {
     public MatchSnapshot { recentDeliveries = List.copyOf(recentDeliveries); }
+    /** Keeps existing test and fixture construction source-compatible when batter slots are absent. */
+    public MatchSnapshot(String matchId, String status, String homeTeam, String awayTeam,
+                         int cycle, int innings, String battingTeam, int runs, int wickets,
+                         int legalBalls, BigDecimal runRate, Integer target, long sequence,
+                         Instant capturedAt, List<DeliveryFact> recentDeliveries) {
+        this(matchId, status, homeTeam, awayTeam, cycle, innings, battingTeam, null, null, runs, wickets,
+                legalBalls, runRate, target, sequence, capturedAt, recentDeliveries);
+    }
     public int overs() { return legalBalls / 6; }
     public int balls() { return legalBalls % 6; }
     public List<DeliveryFact> latestOver() {
@@ -30,7 +38,8 @@ public record MatchSnapshot(String matchId, String status, String homeTeam, Stri
         StringBuilder out = new StringBuilder(1200);
         out.append("matchId=").append(matchId).append("; status=").append(status).append("; home=").append(homeTeam)
                 .append("; away=").append(awayTeam).append("; cycle=").append(cycle).append("; innings=").append(innings)
-                .append("; battingTeam=").append(battingTeam).append("; runs=").append(runs).append("; wickets=").append(wickets)
+                .append("; battingTeam=").append(battingTeam).append("; striker=").append(striker).append("; nonStriker=").append(nonStriker)
+                .append("; runs=").append(runs).append("; wickets=").append(wickets)
                 .append("; overs=").append(overs()).append('.').append(balls()).append("; legalBalls=").append(legalBalls)
                 .append("; runRate=").append(runRate).append("; target=").append(target).append("; latestDeliverySeq=").append(sequence)
                 .append("; capturedAt=").append(capturedAt).append("; recentDeliveries=");
