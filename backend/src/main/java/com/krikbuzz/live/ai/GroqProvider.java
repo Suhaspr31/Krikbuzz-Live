@@ -63,7 +63,7 @@ public class GroqProvider implements AiProvider {
 
     @Override
     public String generate(String systemInstruction, String factualContext) {
-        return complete(model, systemInstruction, factualContext, 180, false);
+        return complete(model, systemInstruction, factualContext, 384, false);
     }
 
     @Override
@@ -85,7 +85,12 @@ public class GroqProvider implements AiProvider {
             payload.put("messages", List.of(Map.of("role", "system", "content", systemInstruction),
                     Map.of("role", "user", "content", factualContext)));
             payload.put("max_completion_tokens", outputLimit);
-            if (requireJsonObject) payload.put("response_format", Map.of("type", "json_object"));
+            if (requireJsonObject) {
+                payload.put("response_format", Map.of("type", "json_object"));
+            } else if ("openai/gpt-oss-20b".equals(selectedModel)) {
+                payload.put("reasoning_effort", "low");
+                payload.put("include_reasoning", false);
+            }
             requestBody = mapper.writeValueAsString(payload);
             HttpRequest request = HttpRequest.newBuilder(endpoint).timeout(Duration.ofMillis(timeoutMs))
                     .header("Authorization", "Bearer " + apiKey).header("Content-Type", "application/json")
@@ -104,10 +109,12 @@ public class GroqProvider implements AiProvider {
             if (httpResponse.statusCode() < 200 || httpResponse.statusCode() >= 300) {
                 int status = httpResponse.statusCode();
                 String category = status == 401 || status == 403 ? "authentication" : "provider_http";
-                log.warn("ai_provider provider=groq model={} status={} category={} requestRemainingRpd={} tokenRemainingTpm={}", selectedModel,
-                        status, category, rateHeader(httpResponse, "x-ratelimit-remaining-requests"),
+                ProviderErrorMetadata metadata = providerErrorMetadata(httpResponse.body());
+                log.warn("ai_provider provider=groq model={} status={} category={} providerType={} providerCode={} providerParam={} requestRemainingRpd={} tokenRemainingTpm={}",
+                        selectedModel, status, category, metadata.type(), metadata.code(), metadata.param(),
+                        rateHeader(httpResponse, "x-ratelimit-remaining-requests"),
                         rateHeader(httpResponse, "x-ratelimit-remaining-tokens"));
-                throw new GroqHttpException(status);
+                throw new GroqHttpException(status, metadata.type(), metadata.code(), metadata.param());
             }
             log.debug("ai_provider provider=groq model={} status=success requestLimitRpd={} requestRemainingRpd={} requestReset={} tokenLimitTpm={} tokenRemainingTpm={} tokenReset={}",
                     selectedModel, rateHeader(httpResponse, "x-ratelimit-limit-requests"),
@@ -201,6 +208,22 @@ public class GroqProvider implements AiProvider {
         catch (NumberFormatException ignored) { return null; }
     }
 
+    private ProviderErrorMetadata providerErrorMetadata(String body) {
+        try {
+            JsonNode error = mapper.readTree(body).path("error");
+            return new ProviderErrorMetadata(safeErrorField(error.get("type")), safeErrorField(error.get("code")),
+                    safeErrorField(error.get("param")));
+        } catch (Exception ignored) {
+            return new ProviderErrorMetadata("unknown", "unknown", "unknown");
+        }
+    }
+
+    private String safeErrorField(JsonNode value) {
+        if (value == null || !value.isString()) return "unknown";
+        String text = value.stringValue();
+        return text.matches("[A-Za-z0-9_.-]{1,64}") ? text : "unknown";
+    }
+
     private String rateHeader(HttpResponse<?> response, String headerName) {
         String value = response.headers().firstValue(headerName).orElse("unknown");
         if (value.matches("[0-9]{1,10}")) return value;
@@ -208,10 +231,24 @@ public class GroqProvider implements AiProvider {
         return "unknown";
     }
 
+    record ProviderErrorMetadata(String type, String code, String param) { }
+
     static final class GroqHttpException extends RuntimeException {
         private final int status;
-        GroqHttpException(int status) { super("Groq provider returned HTTP " + status); this.status = status; }
+        private final String providerType;
+        private final String providerCode;
+        private final String providerParam;
+        GroqHttpException(int status, String providerType, String providerCode, String providerParam) {
+            super("Groq provider returned HTTP " + status);
+            this.status = status;
+            this.providerType = providerType;
+            this.providerCode = providerCode;
+            this.providerParam = providerParam;
+        }
         int status() { return status; }
+        String providerType() { return providerType; }
+        String providerCode() { return providerCode; }
+        String providerParam() { return providerParam; }
     }
 
     static final class GroqResponseException extends RuntimeException {

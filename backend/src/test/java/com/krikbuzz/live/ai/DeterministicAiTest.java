@@ -14,6 +14,14 @@ class DeterministicAiTest {
                 12, Instant.EPOCH, List.of());
         assertThat(answers.answer(known, "Who is the current striker?"))
                 .hasValue("The current striker is Asha Rao.");
+        assertThat(answers.answer(known, "Who is currently on strike?"))
+                .hasValue("The current striker is Asha Rao.");
+        assertThat(answers.answer(known, "Who is on strike?"))
+                .hasValue("The current striker is Asha Rao.");
+        assertThat(answers.answer(known, "Who is currently batting?"))
+                .hasValue("The current striker is Asha Rao; the non-striker is Mira Das.");
+        assertThat(answers.answer(known, "Who are the current batters?"))
+                .hasValue("The current striker is Asha Rao; the non-striker is Mira Das.");
         assertThat(answers.answer(known, "Who is the non-striker?"))
                 .hasValue("The current striker is Asha Rao; the non-striker is Mira Das.");
         assertThat(answers.answer(known, "Who are the current batters at the crease?"))

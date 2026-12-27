@@ -43,6 +43,36 @@ class GroqProviderTest {
         assertThat(provider(1000).generateModeration("classifier", "fan text")).isEqualTo(policyDecision);
         assertThat(requestBody.get()).contains("openai/gpt-oss-safeguard-20b");
         assertThat(requestBody.get()).contains("response_format", "json_object");
+        var payload = new ObjectMapper().readTree(requestBody.get());
+        assertThat(payload.path("max_completion_tokens").intValue()).isEqualTo(128);
+        assertThat(payload.has("reasoning_format")).isFalse();
+        assertThat(payload.path("messages").get(0).path("role").stringValue()).isEqualTo("system");
+        assertThat(payload.path("messages").get(1).path("role").stringValue()).isEqualTo("user");
+    }
+
+    @Test void commentaryUsesLowReasoningAndEnoughCompletionBudget() throws Exception {
+        setResponse(200, "{\"choices\":[{\"finish_reason\":\"stop\",\"message\":{\"content\":\"A crisp drive pierces the field as the batters scamper through.\"}}]}", null, 0);
+        assertThat(provider(1000).generate("one short sentence", "committed delivery facts")).contains("crisp drive");
+        var payload = new ObjectMapper().readTree(requestBody.get());
+        assertThat(payload.path("max_completion_tokens").intValue()).isEqualTo(384);
+        assertThat(payload.path("reasoning_effort").stringValue()).isEqualTo("low");
+        assertThat(payload.path("include_reasoning").booleanValue()).isFalse();
+        assertThat(payload.has("response_format")).isFalse();
+    }
+
+    @Test void badRequestMetadataExposesOnlySafeTypeCodeAndParameter() {
+        setResponse(400, "{\"error\":{\"message\":\"private response body must not escape\",\"type\":\"invalid_request_error\",\"code\":\"unsupported_value\",\"param\":\"response_format\"}}", null, 0);
+        assertThatThrownBy(() -> provider(1000).generateModeration("classifier", "private fan message"))
+                .isInstanceOf(GroqProvider.GroqHttpException.class)
+                .satisfies(error -> {
+                    var failure = (GroqProvider.GroqHttpException) error;
+                    assertThat(failure.status()).isEqualTo(400);
+                    assertThat(failure.providerType()).isEqualTo("invalid_request_error");
+                    assertThat(failure.providerCode()).isEqualTo("unsupported_value");
+                    assertThat(failure.providerParam()).isEqualTo("response_format");
+                    assertThat(failure.getMessage()).doesNotContain("private");
+                });
+        assertThat(requests).hasValue(1);
     }
 
     @Test void acceptsParsedJsonObjectContentWithoutExposingItToLogs() throws Exception {
@@ -97,6 +127,16 @@ class GroqProviderTest {
         AiProviderRunner runner = new AiProviderRunner(1000);
         try {
             assertThatThrownBy(() -> runner.call(AiProvider.Purpose.MODERATION, provider(1000), "system", "facts"))
+                    .isInstanceOf(AiProviderRunner.ProviderFailure.class)
+                    .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("invalid_response"));
+        } finally { runner.stop(); }
+    }
+
+    @Test void truncatedCommentaryResponseIsRejectedForDeterministicFallback() {
+        setResponse(200, "{\"choices\":[{\"finish_reason\":\"length\",\"message\":{\"content\":\"A short but unfinished\"}}]}", null, 0);
+        AiProviderRunner runner = new AiProviderRunner(1000);
+        try {
+            assertThatThrownBy(() -> runner.call(AiProvider.Purpose.COMMENTARY, provider(1000), "system", "facts"))
                     .isInstanceOf(AiProviderRunner.ProviderFailure.class)
                     .satisfies(error -> assertThat(((AiProviderRunner.ProviderFailure) error).code()).isEqualTo("invalid_response"));
         } finally { runner.stop(); }

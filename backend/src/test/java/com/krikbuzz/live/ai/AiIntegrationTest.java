@@ -147,6 +147,11 @@ class AiIntegrationTest {
                 .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
         mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
                         .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"question\":\"Who is currently on strike?\"}"))
+                .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("The current striker is Asha Rao."))
+                .andExpect(jsonPath("$.source").value("DETERMINISTIC"));
+        mvc.perform(post("/api/matches/" + fixture.match().getId() + "/ask")
+                        .header("Authorization", bearer(fixture.fan().getId())).contentType(MediaType.APPLICATION_JSON)
                         .content("{\"question\":\"Who is the non-striker?\"}"))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.answer").value("The current striker is Asha Rao; the non-striker is Mira Das."))
                 .andExpect(jsonPath("$.source").value("DETERMINISTIC"));

@@ -11,15 +11,16 @@ import java.util.List;
 public class DeterministicMatchAnswers {
     private static final Pattern OVER_REFERENCE = Pattern.compile("\\bover\\s+(\\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)(?:st|nd|rd|th)?\\b|\\b(\\d{1,2}|first|second|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|thirteenth|fourteenth|fifteenth|sixteenth|seventeenth|eighteenth|nineteenth|twentieth)(?:st|nd|rd|th)?\\s+over\\b");
     public Optional<String> answer(MatchSnapshot snapshot, String question) {
-        String q = question.toLowerCase(Locale.ROOT);
-        boolean asksNonStriker = q.contains("non-striker") || q.contains("non striker");
-        boolean asksBothBatters = asksNonStriker || q.contains("current batters") || q.contains("at the crease");
+        String q = question.toLowerCase(Locale.ROOT).replaceAll("[^\\p{L}\\p{N}]+", " ").strip();
+        boolean asksNonStriker = q.contains("non striker") || q.contains("nonstriker");
+        boolean asksBothBatters = asksNonStriker || q.contains("current batters") || q.contains("at the crease")
+                || q.contains("currently batting");
         if (asksBothBatters) {
             if (snapshot.striker() == null || snapshot.nonStriker() == null)
                 return Optional.of("The stored match snapshot does not identify both current batters.");
             return Optional.of("The current striker is " + snapshot.striker() + "; the non-striker is " + snapshot.nonStriker() + ".");
         }
-        if (q.contains("striker")) return snapshot.striker() == null
+        if (q.contains("striker") || q.contains("on strike")) return snapshot.striker() == null
                 ? Optional.of("The stored match snapshot does not identify the current striker.")
                 : Optional.of("The current striker is " + snapshot.striker() + ".");
         if (q.contains("player") || q.contains("batter") || q.contains("bowler") || q.contains("captain")) return Optional.empty();
