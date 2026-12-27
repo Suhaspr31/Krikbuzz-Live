@@ -2,24 +2,20 @@ package com.krikbuzz.live.prediction;
 
 import org.junit.jupiter.api.Test;
 
-import java.time.Instant;
-
 import static org.assertj.core.api.Assertions.assertThat;
-import static org.assertj.core.api.Assertions.assertThatCode;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 
 class PredictionWindowTest {
-    @Test void deadlineIsOpenImmediatelyBeforeAndClosedAtOrAfterBoundary() {
-        Instant closesAt = Instant.parse("2026-12-27T12:00:18Z");
-        assertThat(PredictionWindowService.isOpenAt(closesAt.minusNanos(1), closesAt)).isTrue();
-        assertThat(PredictionWindowService.isOpenAt(closesAt, closesAt)).isFalse();
-        assertThat(PredictionWindowService.isOpenAt(closesAt.plusSeconds(1), closesAt)).isFalse();
+    @Test void upcomingOverIsCurrentBeforeItsFirstDeliveryAndAdvancesOnceItStarts() {
+        assertThat(PredictionWindowService.upcomingOver(0, false)).isZero();
+        assertThat(PredictionWindowService.upcomingOver(1, true)).isEqualTo(1);
+        assertThat(PredictionWindowService.upcomingOver(5, true)).isEqualTo(1);
+        assertThat(PredictionWindowService.upcomingOver(6, false)).isEqualTo(1);
+        assertThat(PredictionWindowService.upcomingOver(6, true)).isEqualTo(2);
     }
 
-    @Test void twelveSecondProductionWindowIsAcceptedAndShorterWindowsAreRejected() {
-        assertThatCode(() -> PredictionWindowService.validateWindowSeconds(12))
-                .doesNotThrowAnyException();
-        assertThatThrownBy(() -> PredictionWindowService.validateWindowSeconds(11))
+    @Test void negativeLegalBallCountIsRejected() {
+        assertThatThrownBy(() -> PredictionWindowService.upcomingOver(-1, false))
                 .isInstanceOf(IllegalArgumentException.class);
     }
 }

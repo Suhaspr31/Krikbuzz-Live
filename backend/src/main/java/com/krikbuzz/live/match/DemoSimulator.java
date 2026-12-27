@@ -9,7 +9,6 @@ import org.springframework.dao.DataAccessResourceFailureException;
 import org.springframework.dao.TransientDataAccessException;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
-import com.krikbuzz.live.prediction.PredictionWindowService;
 import java.time.Instant;
 import java.util.Optional;
 import java.util.concurrent.atomic.AtomicLong;
@@ -21,25 +20,20 @@ public class DemoSimulator {
     private static final Logger log = LoggerFactory.getLogger(DemoSimulator.class);
     private final MatchScoringService scoring;
     private final DemoMatchBootstrap bootstrap;
-    private final PredictionWindowService predictionWindows;
     private final AtomicLong successfulDeliveries = new AtomicLong();
     private final AtomicReference<RuntimeException> lastFailure = new AtomicReference<>();
     private volatile int consecutiveStorageFailures;
     private volatile Instant retryAfter = Instant.MIN;
-    public DemoSimulator(MatchScoringService scoring, DemoMatchBootstrap bootstrap, PredictionWindowService predictionWindows,
+    public DemoSimulator(MatchScoringService scoring, DemoMatchBootstrap bootstrap,
                          @Value("${demo.simulator.interval-ms:1500}") long interval){
         if(interval<100||interval>3000) throw new IllegalArgumentException("demo.simulator.interval-ms must be between 100 and 3000");
-        this.scoring=scoring; this.bootstrap=bootstrap; this.predictionWindows=predictionWindows;
+        this.scoring=scoring; this.bootstrap=bootstrap;
     }
-    @Scheduled(fixedDelayString="${demo.simulator.interval-ms:1500}")
+    @Scheduled(fixedRateString="${demo.simulator.interval-ms:1500}")
     public void tick(){
         if (!bootstrap.isComplete()) return;
         if (Instant.now().isBefore(retryAfter)) return;
         try {
-            if (predictionWindows.current("demo").open()) {
-                clearStorageFailure();
-                return;
-            }
             Optional<MatchScoringService.BallView> delivery = scoring.simulate("demo",true);
             delivery.ifPresent(ignored -> successfulDeliveries.incrementAndGet());
             clearStorageFailure();

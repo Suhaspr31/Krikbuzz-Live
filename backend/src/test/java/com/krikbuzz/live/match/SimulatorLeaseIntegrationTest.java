@@ -28,7 +28,7 @@ import java.util.concurrent.TimeUnit;
 import static org.assertj.core.api.Assertions.assertThat;
 
 @Testcontainers(disabledWithoutDocker=true)
-@SpringBootTest(properties="app.prediction.window-seconds=12")
+@SpringBootTest
 class SimulatorLeaseIntegrationTest {
     @Container static final PostgreSQLContainer<?> POSTGRES=new PostgreSQLContainer<>("postgres:17").withDatabaseName("krikbuzz_lease_test").withUsername("test").withPassword("test");
     @DynamicPropertySource static void database(DynamicPropertyRegistry r){
@@ -128,9 +128,9 @@ class SimulatorLeaseIntegrationTest {
         assertThat(first.seq()).isEqualTo(1L);
         assertThat(first.legalBalls()).isEqualTo(1);
 
-        var restartedWindow=new PredictionWindowService(jdbc,matches,12);
+        var restartedWindow=new PredictionWindowService(jdbc,matches);
         var restartedScoring=restartedScoringService();
-        var restartedSimulator=new DemoSimulator(restartedScoring,bootstrap,restartedWindow,3000);
+        var restartedSimulator=new DemoSimulator(restartedScoring,bootstrap,3000);
         transactions.executeWithoutResult(status -> restartedSimulator.tick());
 
         assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(2);
@@ -141,21 +141,18 @@ class SimulatorLeaseIntegrationTest {
         assertThat(deliveries.countByMatchId("demo")).isEqualTo(2L);
     }
 
-    @Test void recreatedSimulatorHonorsPersistedTwelveSecondPredictionDeadline(){
-        var beforeRestart=new PredictionWindowService(jdbc,matches,12).current("demo");
+    @Test void openPredictionWindowDoesNotPauseSimulatorAndNextOverRemainsPredictable(){
+        var beforeRestart=new PredictionWindowService(jdbc,matches).current("demo");
         assertThat(beforeRestart.open()).isTrue();
+        assertThat(beforeRestart.over()).isZero();
 
-        var restartedWindow=new PredictionWindowService(jdbc,matches,12);
-        var restartedSimulator=new DemoSimulator(restartedScoringService(),bootstrap,restartedWindow,3000);
-        transactions.executeWithoutResult(status -> restartedSimulator.tick());
-        assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isZero();
-        assertThat(restartedWindow.current("demo").open()).isTrue();
-
-        jdbc.update("update innings_state set created_at=now()-interval '13 seconds' where cycle_id=(select id from match_cycle where match_id='demo' and cycle_number=1) and innings_number=1");
-        assertThat(restartedWindow.current("demo").open()).isFalse();
+        var restartedWindow=new PredictionWindowService(jdbc,matches);
+        var restartedSimulator=new DemoSimulator(restartedScoringService(),bootstrap,3000);
         transactions.executeWithoutResult(status -> restartedSimulator.tick());
         assertThat(jdbc.queryForObject("select count(*) from delivery_record where match_id='demo'",Integer.class)).isEqualTo(1);
         assertThat(jdbc.queryForObject("select count(*) from match_event_outbox where match_id='demo'",Integer.class)).isEqualTo(1);
+        assertThat(restartedWindow.current("demo").open()).isTrue();
+        assertThat(restartedWindow.current("demo").over()).isEqualTo(1);
     }
 
     private MatchScoringService restartedScoringService(){

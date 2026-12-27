@@ -23,7 +23,7 @@ export interface Prediction {
 }
 export interface PredictionWindow {
   matchId: string; cycle: number; innings: number; over: number; opensAt: string | null; closesAt: string | null
-  open: boolean; secondsRemaining: number; status: 'OPEN' | 'OVER_ALREADY_STARTED' | 'OVER_IN_PROGRESS' | 'WINDOW_EXPIRED' | 'NO_ACTIVE_INNINGS'
+  open: boolean; secondsRemaining: number; status: 'OPEN' | 'NO_ACTIVE_INNINGS'
 }
 export type PredictionBucket = '0-5' | '6-10' | '11+'
 export interface LeaderboardEntry {

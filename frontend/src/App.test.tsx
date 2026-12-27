@@ -124,7 +124,7 @@ describe('Krikbuzz Live React application', () => {
     expect(await screen.findByText(/Prediction window open for Over 2/)).toBeInTheDocument()
     await user.click(screen.getByDisplayValue('6-10'))
     await user.click(screen.getByRole('button', { name: 'Submit prediction' }))
-    await waitFor(() => expect(api.predict).toHaveBeenCalledWith('demo', 'test-token', { cycle: 1, innings: 1, over: 1, bucket: '6-10' }))
+    await waitFor(() => expect(api.predict).toHaveBeenCalledWith('demo', 'test-token', { innings: 1, over: 1, bucket: '6-10' }))
     expect(await screen.findByText('Prediction recorded by the match service.')).toBeInTheDocument()
     await user.click(screen.getByRole('button', { name: 'Leaderboard' }))
     expect(await screen.findByRole('table', { name: 'Match prediction leaderboard' })).toHaveTextContent('Fan One')
@@ -135,9 +135,9 @@ describe('Krikbuzz Live React application', () => {
     const user = userEvent.setup()
     vi.mocked(api.predictionWindow)
       .mockResolvedValueOnce({ matchId: 'demo', cycle: 1, innings: 1, over: 1, opensAt: new Date().toISOString(),
-        closesAt: new Date(Date.now() + 15_000).toISOString(), open: true, secondsRemaining: 15, status: 'OPEN' })
-      .mockResolvedValueOnce({ matchId: 'demo', cycle: 1, innings: 1, over: 1, opensAt: new Date(Date.now() - 20_000).toISOString(),
-        closesAt: new Date(Date.now() - 2_000).toISOString(), open: false, secondsRemaining: 0, status: 'WINDOW_EXPIRED' })
+        closesAt: null, open: true, secondsRemaining: 0, status: 'OPEN' })
+      .mockResolvedValueOnce({ matchId: 'demo', cycle: 1, innings: 1, over: 1, opensAt: new Date().toISOString(),
+        closesAt: null, open: true, secondsRemaining: 0, status: 'OPEN' })
     const first = render(<MatchWorkspace matchId="demo" session={session} onLogin={vi.fn()} onSessionExpired={vi.fn()} />)
     await screen.findByText('The over ends with a wicket.')
     await user.click(screen.getByRole('button', { name: 'Predictions' }))
@@ -147,7 +147,7 @@ describe('Krikbuzz Live React application', () => {
     render(<MatchWorkspace matchId="demo" session={session} onLogin={vi.fn()} onSessionExpired={vi.fn()} />)
     await screen.findByText('The over ends with a wicket.')
     await user.click(screen.getByRole('button', { name: 'Predictions' }))
-    expect(await screen.findByText('The prediction window for this over has closed.')).toBeInTheDocument()
+    expect(await screen.findByText('Prediction window open for Over 2 · locks at its first delivery.')).toBeInTheDocument()
     expect(api.predictionWindow).toHaveBeenCalledTimes(2)
   })
 

@@ -14,7 +14,7 @@ flowchart LR
   API --> Predict[Predictions and settlement]
   API --> Chat[Chat and moderation]
   API --> Ask[Ask and commentary]
-  Match --> PG[(PostgreSQL 17)]
+  Match --> PG[(PostgreSQL 17 local tests / Layerbase PostgreSQL 19 deployment)]
   Predict --> PG
   Chat --> PG
   Ask --> PG
@@ -28,7 +28,7 @@ flowchart LR
 - `match`, `scoring`, `persistence`: lock the current match state, calculate delivery effects, and persist delivery plus outbox atomically. Sequence numbers come from committed PostgreSQL rows.
 - `realtime`: validates the match/cursor handshake, replays committed rows, then sends live events through bounded executors and per-session queues. Client cursors detect duplicates and gaps.
 - `auth`: BCrypt password hashes, signed JWT validation, and role-based authorization. Signing key is required from the environment; no production key is checked in.
-- `prediction`: authenticated FAN submissions target unopened overs. Settlement and leaderboard totals are durable and idempotent.
+- `prediction`: authenticated FAN submissions target unstarted overs. The server exposes the next unstarted over and accepts future-over entries before their first committed delivery; both prediction and scoring take the match row lock. The simulator does not pause for a prediction countdown. Settlement and leaderboard totals are durable and idempotent.
 - `chat`: authenticated sends, database-owned sender identity, deterministic moderation/rate limits and a separate chat cursor/replay stream.
 - `ai`: database-grounded snapshots, deterministic answers/commentary, response number/size guards, per-user limits, provider budgets and bounded provider execution.
 
@@ -42,4 +42,4 @@ PostgreSQL is the source of truth. Delivery/outbox and chat writes use transacti
 
 ## Deployment boundary
 
-The checked-in Compose file is a local PostgreSQL development service, not a public production stack. No public HTTPS/WSS URL, managed database, uptime monitor, restart/reboot proof or public-demo evidence is currently verified. Production must inject database/JWT/provider secrets, use persistent PostgreSQL, terminate TLS, restrict origins and restart services safely. No deployment is represented by this architecture document.
+The checked-in Compose file is a local PostgreSQL development service, not a public production stack. The operator reports a Layerbase PostgreSQL 19 database and Render/Cloudflare deployment; this checkout audit did not connect to production, verify the public HTTPS/WSS URL, check uptime monitoring, or execute a reboot recovery drill. Production must inject database/JWT/provider secrets, use persistent PostgreSQL, terminate TLS, restrict origins and restart services safely. No deployment state is changed by this architecture document.

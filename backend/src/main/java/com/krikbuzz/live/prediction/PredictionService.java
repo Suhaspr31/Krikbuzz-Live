@@ -65,9 +65,9 @@ public class PredictionService {
         if (current.getStatus() != InningsStatus.READY && current.getStatus() != InningsStatus.LIVE) {
             throw new PredictionConflictException("The target innings is already complete");
         }
-        int currentOver = current.getLegalBalls() / 6;
-        if (request.over() < currentOver || (request.over() == currentOver && !windows.current(matchId).open())) {
-            throw new PredictionConflictException("The current-over prediction window is closed");
+        PredictionWindow window = windows.current(matchId);
+        if (!window.open() || request.over() < window.over()) {
+            throw new PredictionConflictException("Predictions are accepted only for an unstarted over");
         }
 
         AppUser user = users.findById(userId).orElseThrow(() -> new PredictionConflictException("Authenticated user no longer exists"));

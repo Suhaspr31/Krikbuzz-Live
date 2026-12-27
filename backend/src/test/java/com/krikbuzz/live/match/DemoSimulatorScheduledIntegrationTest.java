@@ -39,8 +39,7 @@ class DemoSimulatorScheduledIntegrationTest {
         assertThat(context.containsBean("demoSimulator")).isTrue();
         assertThat(bootstrap.isComplete()).isTrue();
         assertThat(jdbc.queryForObject("select count(*) from cricket_match where id='demo'",Integer.class)).isEqualTo(1);
-        // Model an already-present demo innings whose initial 18-second prediction window has elapsed.
-        jdbc.update("update innings_state set created_at=now() - interval '19 seconds' where cycle_id=(select id from match_cycle where match_id='demo' and cycle_number=1) and innings_number=1");
+        // An open prediction window must not pause the 3-second delivery cadence.
         await().atMost(Duration.ofSeconds(8)).untilAsserted(()->assertThat(simulator.successfulDeliveryCount()).isGreaterThanOrEqualTo(2));
         assertThat(simulator.lastFailure()).isEmpty();
         var deliveries=jdbc.query("select seq, created_at from delivery_record where match_id='demo' order by seq",(rs,row)->new DeliveryObservation(rs.getLong(1),rs.getTimestamp(2).toInstant()));

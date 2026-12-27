@@ -42,7 +42,7 @@ See the root [ARCHITECTURE.md](ARCHITECTURE.md), [deployment strategy](docs/DEPL
 
 ## Reviewer walkthrough
 
-There is no public instance to test anonymously yet. In a verified deployment, the match score, delivery stream and public commentary are intended to be viewable without an account. Signup is required for FAN predictions, chat and Ask. The deterministic `AI_PROVIDER=none` route does not need an API key. Admin simulation must not be exposed to anonymous or FAN users.
+No publicly verifiable demo URL is recorded in this README. The operator has reported a working deployment, but this audit did not probe production. In a verified deployment, match score, delivery stream and commentary are intended to be public; signup is required for FAN predictions, chat and Ask. The deterministic `AI_PROVIDER=none` route does not need an API key and is not an LLM. Admin simulation must not be exposed to anonymous or FAN users.
 
 For local review, follow [the setup instructions](#run-locally). Start the backend and frontend, open `http://localhost:5173`, and verify `/api/health` responds with `{"status":"ok"}`. This is local-only evidence, not a public demo claim.
 
@@ -119,16 +119,16 @@ Database credentials and `JWT_SECRET_BASE64` are environment-only. Passwords are
 
 ## What was built during the contest window
 
-The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 2 work is built solo in the contest window, the repo must be fresh after the brief unlocked on December 21, and the repository history is reviewed. This checkout's earliest commit is December 22, 2026 at 7:08 PM IST. The actual GitHub repository `created_at` timestamp could not be verified from this environment, so eligibility is conditional. The visible history records foundation, schema, authentication, scoring/simulator, realtime, predictions, chat, AI, frontend, security and QA work across December 22–24. AI coding assistance was used during this project; the participant must personally understand and explain the implementation and their own contribution in the walkthrough.
+The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 2 work is built solo in the contest window, the repo must be fresh after the brief unlocked on December 21, and the repository history is reviewed. This checkout's earliest commit is December 22, 2026 at 7:08 PM IST. GitHub repository creation was previously verified as December 23, 2026 at 11:53:51 PM IST; a live metadata recheck was unavailable during this audit. That date is after the brief unlock, but participant registration/qualification and exact private-brief alignment still need confirmation. The visible history records foundation, schema, authentication, scoring/simulator, realtime, predictions, chat, AI, frontend, security and QA work across December 22–24. AI coding assistance was used during this project; the participant must personally understand and explain the implementation and their own contribution in the walkthrough.
 
 ## Known limitations and submission blockers
 
 - No verified public HTTPS/WSS demo URL, persistent hosted PostgreSQL, uptime monitor, reboot recovery evidence, or service-availability commitment through February 1, 2027, 11:59 PM IST.
 - No root `LICENSE` file is present, so the public source does not state a reuse license; choose one only if you intend to grant those terms.
-- Hosting and any AI provider usage must stay within ₹0. No provider or cloud resources have been provisioned.
-- Current backend full verification after KL-011C and a new GitHub Actions run are pending.
-- 10/25/50 live load and resource measurements have not been executed; no results are invented.
-- App restart and database outage/recovery have no verified end-to-end operational run.
+- The operator reports a Cloudflare Workers frontend, Render Free backend and Layerbase PostgreSQL deployment; production was not probed during this audit. The public demo URL is not recorded above.
+- KL-015 local backend `clean verify` passed 109 tests with zero failures, errors or skips. Frontend typecheck, ESLint, 10 Vitest tests, 9 Node protocol tests and production build passed. A new GitHub Actions run was not checked.
+- A local disposable-database 50-client WebSocket benchmark passed with 250 fan-out frames, zero gaps/duplicates and record-creation-to-receipt p50/p95 of 100/248 ms. 10/25-client runs and CPU/RSS metrics remain unmeasured.
+- Service-recreation integration tests verify persistent sequence resumption and no catch-up writes. A full deployed process restart and database outage/recovery drill have not been performed.
 - Live Gemini evaluation, caching/cost measurements and non-numeric hallucination rate are not established.
 - Manual screen-reader testing, security penetration testing and multi-instance operation remain out of scope/evidence gaps.
 
@@ -136,7 +136,7 @@ The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 
 
 - [ ] Confirm participant registration/qualification, chosen Full Stack track/level and solo-work eligibility in the participant portal.
 - [ ] Compare this project against the exact private Round 2 brief unlocked for the participant; public sample briefs are not proof of alignment.
-- [ ] Verify actual GitHub repo creation date is after the December 21 brief unlock; do not rely on the first commit alone.
+- [x] Prior security audit verified GitHub repository creation at December 23, 2026, 11:53:51 PM IST, after the December 21 unlock. A live metadata recheck was unavailable in this audit.
 - [ ] Publish/verify a public repository and public HTTPS/WSS demo.
 - [ ] Submit the repository, live link and short project description by December 26, 2026 at 11:59 PM IST.
 - [ ] Keep the demo available through February 1, 2027, 11:59 PM IST (18:29 UTC) and monitor/recover it.

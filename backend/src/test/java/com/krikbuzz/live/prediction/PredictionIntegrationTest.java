@@ -96,30 +96,35 @@ class PredictionIntegrationTest {
                 .andExpect(status().isForbidden());
     }
 
-    @Test void predictionWindowIsReportedPubliclyAndClosesOnTheFirstCommittedDelivery() throws Exception {
+    @Test void predictionWindowMovesToTheNextOverWithoutPausingTheCurrentOver() throws Exception {
         Fixture f = fixture();
         PredictionWindow open = predictionWindows.current(f.matchId());
         assertThat(open.open()).isTrue();
         assertThat(open.over()).isZero();
-        assertThat(java.time.Duration.between(open.opensAt(), open.closesAt()).getSeconds()).isEqualTo(18);
+        assertThat(open.closesAt()).isNull();
         mvc.perform(get(path(f, "/prediction-window")))
                 .andExpect(status().isOk()).andExpect(jsonPath("$.open").value(true))
                 .andExpect(jsonPath("$.over").value(0)).andExpect(jsonPath("$.status").value("OPEN"));
 
         appendDelivery(f, 0, 1, true, (short)1, (short)0, (short)0, false);
-        PredictionWindow closed = predictionWindows.current(f.matchId());
-        assertThat(closed.open()).isFalse();
-        assertThat(closed.status()).isEqualTo("OVER_IN_PROGRESS");
+        PredictionWindow upcoming = predictionWindows.current(f.matchId());
+        assertThat(upcoming.open()).isTrue();
+        assertThat(upcoming.over()).isEqualTo(1);
         assertThatThrownBy(() -> submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5))
-                .isInstanceOf(PredictionConflictException.class).hasMessageContaining("window is closed");
+                .isInstanceOf(PredictionConflictException.class).hasMessageContaining("unstarted over");
+        mvc.perform(post(path(f, "/predictions")).header("Authorization", bearer(f.userId()))
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content("{\"innings\":1,\"over\":1,\"bucket\":\"0-5\"}"))
+                .andExpect(status().isCreated()).andExpect(jsonPath("$.over").value(1));
     }
 
-    @Test void rapidDeliveriesCloseTheCurrentWindowAndOpenTheNextOnlyAtTheOverBoundary() {
+    @Test void predictionForUpcomingOverIsOpenThroughoutTheCurrentOver() {
         Fixture f = fixture();
         for (int ball = 1; ball <= 5; ball++) {
             appendDelivery(f, 0, ball, true, (short)1, (short)0, (short)0, false);
+            assertThat(predictionWindows.current(f.matchId()).open()).isTrue();
+            assertThat(predictionWindows.current(f.matchId()).over()).isEqualTo(1);
         }
-        assertThat(predictionWindows.current(f.matchId()).status()).isEqualTo("OVER_IN_PROGRESS");
         appendDelivery(f, 0, 6, true, (short)1, (short)0, (short)0, false);
         PredictionWindow nextOver = predictionWindows.current(f.matchId());
         assertThat(nextOver.open()).isTrue();
@@ -128,12 +133,11 @@ class PredictionIntegrationTest {
         assertThat(nextOver.innings()).isEqualTo(1);
     }
 
-    @Test void expiredDeadlineCannotBeOverriddenByARequestThatArrivesLate() {
+    @Test void predictionsDoNotExpireWhileTheTargetOverHasNotStarted() {
         Fixture f = fixture();
-        jdbc.update("update innings_state set created_at=now() - interval '19 seconds' where id=?", f.inningsId());
-        assertThat(predictionWindows.current(f.matchId()).status()).isEqualTo("WINDOW_EXPIRED");
-        assertThatThrownBy(() -> submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5))
-                .isInstanceOf(PredictionConflictException.class).hasMessageContaining("window is closed");
+        jdbc.update("update innings_state set created_at=now() - interval '2 hours' where id=?", f.inningsId());
+        assertThat(predictionWindows.current(f.matchId()).open()).isTrue();
+        assertThat(submit(f, f.userId(), 0, PredictionBucket.RUNS_0_5).over()).isZero();
     }
 
     @Test void leaderboardReturnsStableEmptyAndZeroPointUserStateBeforeAnyPrediction() {
