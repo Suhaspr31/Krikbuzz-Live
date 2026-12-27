@@ -1,8 +1,8 @@
 # Deployment Strategy
 
-**Budget:** ₹0 additional. **Status as of 24 December 2026:** no public app, public database, HTTPS/WSS URL, uptime monitor or reboot/recovery evidence is configured. This is a feasibility plan, not a hosting guarantee. Free plans, quotas, regions, terms and availability change; validate current terms when selecting a provider. No infrastructure was deployed or provider initialized.
+**Budget:** ₹0 additional. Production Dockerfiles and Compose files are now present, but no public app, public database, HTTPS/WSS URL, uptime monitor or reboot/recovery evidence is configured. This remains a feasibility plan, not a hosting guarantee. Free plans, quotas, regions, terms and availability change; validate current terms when selecting a provider. No cloud infrastructure was deployed or provider initialized.
 
-The contest asks for a live link with service maintained through 31 January 2027. Meeting that requires roughly five weeks of continuous hosting. This repository cannot guarantee that on a free tier; free plans may sleep, suspend or expire. A public demo is currently a release blocker. Cloud resources must not be created without explicit authorization and confirmation that total cost remains ₹0.
+The required live availability ends 1 February 2027 at 23:59 IST (18:29 UTC). This repository cannot guarantee that on a free tier; free plans may sleep, suspend or expire. A public demo is currently a release blocker. Cloud resources must not be created without explicit authorization and confirmation that total cost remains ₹0.
 
 ## Practical options
 
@@ -14,7 +14,7 @@ The contest asks for a live link with service maintained through 31 January 2027
 
 Recommended path: develop and validate with Docker locally; only choose a public host after checking current free-tier terms and WebSocket support. For a continuous public simulator, use an already-available always-on machine or challenge-provided resource; otherwise describe demo as active only while host is awake. Do not add paid infrastructure to meet uptime language.
 
-Before calling any option eligible, verify in the account/dashboard: free quota and expiry through 31 Jan 2027, whether a payment card is required, persistent DB retention, app sleep/restart behavior, outbound database and WebSocket support, TLS/WSS, region and data residency, monitoring allowance and whether the host permits a demo simulator. No provider has yet passed these checks.
+Before calling any option eligible, verify in the account/dashboard: free quota and expiry through 1 Feb 2027, whether a payment card is required, persistent DB retention, app sleep/restart behavior, outbound database and WebSocket support, TLS/WSS, region and data residency, monitoring allowance and whether the host permits a demo simulator. No provider has yet passed these checks.
 
 ## Operational design
 
@@ -30,4 +30,4 @@ Place Gemini/Groq or eligible provider behind an interface. Free quotas can be e
 
 Free host sleeps/restarts, managed DB suspends or changes quota, outbound AI access is constrained, and WSS proxy behavior differs by host. Fallback is local Docker for judging/demo, or an already available always-on machine for public access. Backup/export strategy and host selection remain open decisions pending current eligibility and provider terms.
 
-Local Docker is a reproduction option only; it does not satisfy a publicly reachable live-demo URL. Do not claim Jan 31 availability until deployment and external monitoring demonstrate it.
+Local Docker is a reproduction option only; it does not satisfy a publicly reachable live-demo URL. Do not claim availability through 1 Feb 2027 until deployment and external monitoring demonstrate it.

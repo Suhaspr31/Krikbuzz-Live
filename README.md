@@ -2,7 +2,7 @@
 
 Krikbuzz Live is a real-time cricket match centre for fans. It combines a durable ball-by-ball match ledger with live delivery broadcasting, fan predictions, chat, and explainable match questions.
 
-> **Public demo:** Not yet verified. No public HTTPS/WSS URL is available to list. A local development server is not a public demo. The India AI Open submission requires a working live link and asks that it stay available through January 31, 2027.
+> **Public demo:** Not yet verified. No public HTTPS/WSS URL is available to list. A local development server is not a public demo. The required availability window is through February 1, 2027, 11:59 PM IST (18:29 UTC); this has not been verified.
 
 ## Problem and solution
 
@@ -31,7 +31,7 @@ When a public demo is verified, add its URL and genuine desktop/mobile screensho
 
 ## Architecture
 
-See the root [ARCHITECTURE.md](ARCHITECTURE.md) and [deployment strategy](docs/DEPLOYMENT_STRATEGY.md). This is a modular Spring Boot monolith with React/Vite, PostgreSQL 17, a transactional outbox, bounded WebSocket fan-out, and optional Spring AI. The ball and chat protocols use separate streams. The local Compose file is for development and does not provision a public app or hosted database.
+See the root [ARCHITECTURE.md](ARCHITECTURE.md), [deployment strategy](docs/DEPLOYMENT_STRATEGY.md), [public deployment runbook](docs/DEPLOYMENT_RUNBOOK.md), and [Layerbase PostgreSQL guide](docs/LAYERBASE_POSTGRES.md). This is a modular Spring Boot monolith with React/Vite, PostgreSQL, a transactional outbox, bounded WebSocket fan-out, and optional Spring AI. Production Compose files are a deployment foundation; they do not prove a public deployment or hosted database is provisioned.
 
 ## Technology
 
@@ -123,7 +123,7 @@ The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 
 
 ## Known limitations and submission blockers
 
-- No verified public HTTPS/WSS demo URL, persistent hosted PostgreSQL, uptime monitor, reboot recovery evidence, or service-availability commitment through January 31, 2027.
+- No verified public HTTPS/WSS demo URL, persistent hosted PostgreSQL, uptime monitor, reboot recovery evidence, or service-availability commitment through February 1, 2027, 11:59 PM IST.
 - No root `LICENSE` file is present, so the public source does not state a reuse license; choose one only if you intend to grant those terms.
 - Hosting and any AI provider usage must stay within ₹0. No provider or cloud resources have been provisioned.
 - Current backend full verification after KL-011C and a new GitHub Actions run are pending.
@@ -139,7 +139,7 @@ The [official India AI Open rules](https://acciojob.com/aiopen/rules) say Round 
 - [ ] Verify actual GitHub repo creation date is after the December 21 brief unlock; do not rely on the first commit alone.
 - [ ] Publish/verify a public repository and public HTTPS/WSS demo.
 - [ ] Submit the repository, live link and short project description by December 26, 2026 at 11:59 PM IST.
-- [ ] Keep the demo available through January 31, 2027 and monitor/recover it.
+- [ ] Keep the demo available through February 1, 2027, 11:59 PM IST (18:29 UTC) and monitor/recover it.
 - [ ] Prepare to explain code, tests, tradeoffs, AI-assisted development and where deterministic rules are used instead of AI.
 
 Eligibility and availability are not claimed until the unchecked items have evidence.
