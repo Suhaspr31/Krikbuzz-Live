@@ -1,4 +1,7 @@
 FROM eclipse-temurin:25-jdk AS build
+RUN apt-get update \
+    && apt-get install --no-install-recommends -y curl ca-certificates \
+    && rm -rf /var/lib/apt/lists/*
 WORKDIR /workspace
 COPY backend/.mvn/ .mvn/
 COPY backend/mvnw backend/pom.xml ./
